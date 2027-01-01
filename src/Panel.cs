@@ -27,10 +27,13 @@ namespace W5lf
         readonly Window window;
         readonly WinForms.NotifyIcon tray;
         readonly DispatcherTimer timer;
-        readonly UIElement installView, mainView, conflictBox, updateBox, eyeOpen, iris, pupil, eyeShut;
+        readonly UIElement installView, mainView, conflictBox, updateBox;
+        readonly FrameworkElement eyeLeft, eyeRight;
+        readonly System.Windows.Shapes.Shape moon;
+        readonly Style quiet, row;
         readonly Button power, installButton, migrateButton, addButton, checkButton, testButton, logButton, uninstallButton, updateButton, updateCheckButton;
         readonly CheckBox discord, roblox, autoStart, bridgeBox;
-        readonly TextBlock stateText, stateHint, installNote, conflictText, siteHint, siteNote, bridgeNote, updateText, versionText;
+        readonly TextBlock stateText, stateHint, installNote, conflictText, siteHint, siteNote, bridgeNote, errorText, updateText, versionText;
         readonly TextBox siteBox, output;
         readonly ComboBox method;
         readonly TextBlock methodNote;
@@ -39,6 +42,7 @@ namespace W5lf
         readonly TextBlock restartText;
         readonly WrapPanel suggest;
         string sitesShown, force; // force: denetimi geçmeyen ama "Yine de ekle" denebilecek adres
+        bool? eyesOpen;
         bool enabled, showing, quitting, toldTray, polling;
         int busy, misses;
         bool? bridgeWas;
@@ -55,7 +59,9 @@ namespace W5lf
             using (Stream s = me.GetManifestResourceStream("w5lf.ico")) window.Icon = BitmapFrame.Create(s, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
 
             installView = Get<UIElement>("InstallView"); mainView = Get<UIElement>("MainView"); conflictBox = Get<UIElement>("ConflictBox");
-            eyeOpen = Get<UIElement>("EyeOpen"); iris = Get<UIElement>("Iris"); pupil = Get<UIElement>("Pupil"); eyeShut = Get<UIElement>("EyeShut");
+            eyeLeft = Get<FrameworkElement>("EyeLeft"); eyeRight = Get<FrameworkElement>("EyeRight"); moon = Get<System.Windows.Shapes.Shape>("Moon");
+            quiet = (Style)window.FindResource("Quiet"); row = (Style)window.FindResource("Row"); errorText = Get<TextBlock>("ErrorText");
+            window.SourceInitialized += delegate { DarkTitleBar(); };
             power = Get<Button>("Power"); installButton = Get<Button>("InstallButton"); migrateButton = Get<Button>("MigrateButton");
             addButton = Get<Button>("AddButton"); checkButton = Get<Button>("CheckButton"); testButton = Get<Button>("TestButton");
             logButton = Get<Button>("LogButton"); uninstallButton = Get<Button>("UninstallButton");
@@ -172,19 +178,59 @@ namespace W5lf
             {
                 installView.Visibility = Visibility.Visible;
                 mainView.Visibility = Visibility.Collapsed;
+                SetEye(false);
+                SetPower(null, false);
+                stateText.Text = "W5LF DPI";
+                stateHint.Text = "Henüz kurulu değil.";
                 return;
             }
             installView.Visibility = Visibility.Collapsed;
             mainView.Visibility = Visibility.Visible;
             SetEye(false);
+            SetPower(null, false);
             stateText.Text = "Hizmete ulaşılamıyor";
             stateHint.Text = "Birkaç saniye içinde düzelmezse bilgisayarı yeniden başlat.";
         }
 
+        [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+        static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+        void DarkTitleBar()
+        {
+            int on = 1;
+            IntPtr h = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+            try { if (DwmSetWindowAttribute(h, 20, ref on, 4) != 0) DwmSetWindowAttribute(h, 19, ref on, 4); } // 19: eski Windows 10
+            catch (DllNotFoundException) { }
+        }
+
+        /// <summary>Kurdun gözlerini açar ya da kapatır. Windows'ta animasyonlar kapalıysa hemen geçer.</summary>
         void SetEye(bool open)
         {
-            eyeOpen.Visibility = iris.Visibility = pupil.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-            eyeShut.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+            if (eyesOpen == open) return;
+            bool animate = eyesOpen != null && SystemParameters.ClientAreaAnimation;
+            eyesOpen = open;
+            double to = open ? 1 : 0;
+            foreach (FrameworkElement eye in new[] { eyeLeft, eyeRight })
+            {
+                var scale = (ScaleTransform)eye.RenderTransform;
+                if (scale.IsFrozen) eye.RenderTransform = scale = scale.Clone();
+                scale.BeginAnimation(ScaleTransform.ScaleYProperty, new System.Windows.Media.Animation.DoubleAnimation(to, TimeSpan.FromMilliseconds(animate ? 280 : 0))
+                    { EasingFunction = new System.Windows.Media.Animation.CubicEase() });
+            }
+            moon.Fill = new SolidColorBrush(open ? Color.FromRgb(0x33, 0x40, 0x74) : Color.FromRgb(0x1E, 0x28, 0x4A));
+        }
+
+        void SetPower(string text, bool primary)
+        {
+            power.Content = text;
+            power.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible;
+            power.Style = (Style)window.FindResource(primary ? (object)"Primary" : typeof(Button));
+        }
+
+        void ShowError(string text)
+        {
+            errorText.Text = text ?? "";
+            errorText.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
         }
 
         void Show(string status)
@@ -196,8 +242,9 @@ namespace W5lf
             enabled = v("acik") == "1";
             bool running = v("calisiyor") == "1";
             SetEye(running);
+            SetPower(enabled ? "Kapat" : "Aç", !enabled);
             stateText.Text = running ? "Çalışıyor" : enabled ? "Başlatılamadı" : "Kapalı";
-            stateHint.Text = running ? "Yalnızca seçtiğin siteler buradan geçer." : enabled ? v("hata") : "Açmak için göze tıkla.";
+            stateHint.Text = running ? "Yalnızca seçtiğin siteler buradan geçer." : enabled ? v("hata") : "Siteler normal yoldan gidiyor.";
             bool bridgeOn = v("kopru") == "1", bridgeUp = bridgeOn && v("kopru-calisiyor") == "1";
             bridgeNote.Text = bridgeOn && !bridgeUp ? v("kopru-hata") : bridgeUp ? "Açık. Discord'u tamamen kapatıp yeniden aç." : "Discord güncelleme ekranında takılıyorsa aç.";
             // Discord kapanırken ayar dosyasını kendi bildiğiyle yeniden yazabilir; arada bir yeniden bak.
@@ -221,7 +268,7 @@ namespace W5lf
             updateBox.Visibility = next.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             updateText.Text = working || state.Length > 0 ? state : "Yeni sürüm hazır: " + next;
             updateButton.IsEnabled = !working;
-            versionText.Text = "Sürüm " + v("surum") + (next.Length == 0 && state.Length > 0 ? " · " + state : "");
+            versionText.Text = "Sürüm " + v("surum") + (next.Length == 0 && state.Length > 0 ? ". " + state : "");
             if (next.Length > 0 && next != toldVersion) { toldVersion = next; tray.ShowBalloonTip(5000, "W5LF DPI", "Yeni sürüm hazır: " + next + ". Güncellemek için paneli aç.", WinForms.ToolTipIcon.None); }
             if (v("surum") != Updater.Current.ToString() && pipe == PipeServer.DefaultName) { Restart(); return; }
 
@@ -239,7 +286,7 @@ namespace W5lf
 
         UIElement SuggestButton(string name, string site)
         {
-            var b = new Button { Content = "+ " + name, Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 0, 8, 8), ToolTip = site };
+            var b = new Button { Content = name, Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 8, 8), ToolTip = site };
             System.Windows.Automation.AutomationProperties.SetName(b, name + " ekle");
             b.Click += async delegate { if (addButton.IsEnabled) { siteBox.Text = site; await Add(site); } };
             return b;
@@ -247,32 +294,38 @@ namespace W5lf
 
         UIElement SiteRow(string site, bool conflict)
         {
-            var row = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
-            var del = new Button { Content = "Sil", Padding = new Thickness(10, 4, 10, 4) };
+            var line = new DockPanel();
+            var del = new Button { Content = "Sil", Style = quiet, Margin = new Thickness(12, 0, -2, 0) };
             System.Windows.Automation.AutomationProperties.SetName(del, site + " sitesini sil");
             del.Click += async delegate { await Change("SIL\t" + site); };
             DockPanel.SetDock(del, Dock.Right);
-            row.Children.Add(del);
+            line.Children.Add(del);
             string shown = site;
             try { shown = new System.Globalization.IdnMapping().GetUnicode(site); } catch (ArgumentException) { }
-            row.Children.Add(new TextBlock
+            line.Children.Add(new TextBlock
             {
                 Text = shown + (conflict ? "  (başka program yönlendiriyor)" : ""),
+                FontSize = 15,
                 VerticalAlignment = VerticalAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
-            return row;
+            return new Border { Style = row, Padding = new Thickness(0, 8, 0, 8), Child = line };
         }
 
         async Task<bool> Change(string cmd)
         {
             busy++;
             string error = null;
+            ShowError(null);
             try { Show(await Send(cmd)); }
             catch (InvalidOperationException e) { error = e.Message; }
             catch (Exception) { error = "Hizmete ulaşılamıyor."; }
             busy--;
-            if (error != null) { siteNote.Text = error; await Refresh(); }
+            if (error != null)
+            {
+                if (cmd.StartsWith("EKLE", StringComparison.Ordinal)) siteNote.Text = error; else ShowError(error);
+                await Refresh();
+            }
             return error == null;
         }
 
@@ -341,7 +394,7 @@ namespace W5lf
                 {
                     string[] p = line.Split('\t');
                     if (p.Length < 5) continue;
-                    b.AppendLine(p[0] == "CanOpen" ? "✓ " + p[1] + "  ·  " + p[3] + "  ·  " + p[4] + " ms" : "✗ " + p[1] + "  ·  " + p[2]);
+                    b.AppendLine(p[0] == "CanOpen" ? "✓ " + p[1] + ": açılıyor, " + p[4] + " ms (" + p[3] + ")" : "✗ " + p[1] + ": " + p[2]);
                 }
                 output.Text = b.Length == 0 ? "Seçili site yok." : b.ToString().TrimEnd();
             }

@@ -1,152 +1,297 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="W5LF DPI" Width="480" Height="760" MinWidth="420" MinHeight="560"
-        WindowStartupLocation="CenterScreen" Background="#10161C" Foreground="#E6EDF2"
+        Title="W5LF DPI" Width="880" Height="610" MinWidth="740" MinHeight="520"
+        WindowStartupLocation="CenterScreen" Background="#1B2440" Foreground="#E8ECF7"
         FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
   <Window.Resources>
-    <SolidColorBrush x:Key="Card" Color="#18212A"/>
-    <SolidColorBrush x:Key="Line" Color="#2A3743"/>
-    <SolidColorBrush x:Key="Muted" Color="#93A4B2"/>
-    <SolidColorBrush x:Key="Amber" Color="#F2B33D"/>
+    <!-- Kış alacakaranlığı: zemin laciverti, kar beyazı yazı. Kehribar yalnızca "açık" ve ana eylem içindir. -->
+    <SolidColorBrush x:Key="Night" Color="#131A30"/>
+    <SolidColorBrush x:Key="Raised" Color="#2C3860"/>
+    <SolidColorBrush x:Key="Line" Color="#33406B"/>
+    <SolidColorBrush x:Key="Snow" Color="#E8ECF7"/>
+    <SolidColorBrush x:Key="Muted" Color="#A9B4D6"/>
+    <SolidColorBrush x:Key="Amber" Color="#FFC24B"/>
+    <FontFamily x:Key="Display">Bahnschrift, Segoe UI Semibold</FontFamily>
+
     <Style x:Key="Focus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate>
-      <Rectangle Stroke="#F2B33D" StrokeThickness="2" RadiusX="6" RadiusY="6" Margin="-3"/></ControlTemplate></Setter.Value></Setter></Style>
+      <Rectangle Stroke="#E8ECF7" StrokeThickness="2" RadiusX="5" RadiusY="5" Margin="-3"/></ControlTemplate></Setter.Value></Setter></Style>
+
     <Style TargetType="Button">
-      <Setter Property="Foreground" Value="#E6EDF2"/><Setter Property="Background" Value="#23303B"/>
-      <Setter Property="Padding" Value="14,8"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Foreground" Value="{StaticResource Snow}"/><Setter Property="Background" Value="{StaticResource Raised}"/>
+      <Setter Property="Padding" Value="16,8"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-        <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
-          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+        <Grid>
+          <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="4"/>
+          <Border x:Name="h" Background="#FFFFFF" Opacity="0" CornerRadius="4"/>
+          <ContentPresenter x:Name="c" Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Grid>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.85"/></Trigger>
-          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.45"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="h" Property="Opacity" Value="0.1"/></Trigger>
+          <Trigger Property="IsPressed" Value="True"><Setter TargetName="h" Property="Opacity" Value="0.2"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.5"/><Setter TargetName="c" Property="Opacity" Value="0.5"/></Trigger>
         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-      <Setter Property="Background" Value="#F2B33D"/><Setter Property="Foreground" Value="#10161C"/><Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Background" Value="{StaticResource Amber}"/><Setter Property="Foreground" Value="#131A30"/><Setter Property="FontWeight" Value="SemiBold"/>
     </Style>
+    <Style x:Key="Quiet" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="Padding" Value="10,5"/>
+    </Style>
+
     <Style TargetType="CheckBox">
-      <Setter Property="Foreground" Value="#E6EDF2"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Foreground" Value="{StaticResource Snow}"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
         <DockPanel Background="Transparent">
-          <Border x:Name="t" DockPanel.Dock="Right" Width="40" Height="22" CornerRadius="11" Background="#34434F" VerticalAlignment="Center">
-            <Ellipse x:Name="k" Width="16" Height="16" Fill="#C4D0D9" HorizontalAlignment="Left" Margin="3,0"/></Border>
+          <Border x:Name="t" DockPanel.Dock="Right" Width="42" Height="22" CornerRadius="11" Background="#131A30" BorderBrush="#7684B5" BorderThickness="1" VerticalAlignment="Center">
+            <Ellipse x:Name="k" Width="14" Height="14" Fill="#A9B4D6" HorizontalAlignment="Left" Margin="3,0"/></Border>
           <ContentPresenter VerticalAlignment="Center"/>
         </DockPanel>
         <ControlTemplate.Triggers>
           <Trigger Property="IsChecked" Value="True">
-            <Setter TargetName="t" Property="Background" Value="#F2B33D"/><Setter TargetName="k" Property="Fill" Value="#10161C"/>
-            <Setter TargetName="k" Property="HorizontalAlignment" Value="Right"/></Trigger>
+            <Setter TargetName="t" Property="Background" Value="#FFC24B"/><Setter TargetName="t" Property="BorderBrush" Value="#FFC24B"/>
+            <Setter TargetName="k" Property="Fill" Value="#131A30"/><Setter TargetName="k" Property="HorizontalAlignment" Value="Right"/></Trigger>
         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style>
-    <Style x:Key="CardBox" TargetType="Border">
-      <Setter Property="Background" Value="{StaticResource Card}"/><Setter Property="CornerRadius" Value="10"/>
-      <Setter Property="Padding" Value="16"/><Setter Property="Margin" Value="0,0,0,12"/>
+
+    <Style TargetType="TextBox">
+      <Setter Property="Background" Value="{StaticResource Night}"/><Setter Property="Foreground" Value="{StaticResource Snow}"/>
+      <Setter Property="CaretBrush" Value="{StaticResource Snow}"/><Setter Property="SelectionBrush" Value="#FFC24B"/>
+      <Setter Property="BorderBrush" Value="#56649A"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="10,8"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
+        <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4">
+          <ScrollViewer x:Name="PART_ContentHost"/></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#E8ECF7"/></Trigger>
+        </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <Style x:Key="Blank" TargetType="RepeatButton"><Setter Property="Focusable" Value="False"/><Setter Property="Template"><Setter.Value>
+      <ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></Setter.Value></Setter></Style>
+    <Style TargetType="ScrollBar">
+      <Setter Property="Width" Value="10"/><Setter Property="MinWidth" Value="10"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+        <Track x:Name="PART_Track" IsDirectionReversed="True">
+          <Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Style="{StaticResource Blank}"/></Track.DecreaseRepeatButton>
+          <Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" Style="{StaticResource Blank}"/></Track.IncreaseRepeatButton>
+          <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="#56649A" CornerRadius="3" Margin="2"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+        </Track></ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <!-- Çubuk içeriğin üstünde durur, çıkınca satırların hizası kaymaz. -->
+    <Style x:Key="Page" TargetType="ScrollViewer">
+      <Setter Property="VerticalScrollBarVisibility" Value="Auto"/><Setter Property="Focusable" Value="False"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollViewer">
+        <Grid><ScrollContentPresenter/>
+          <ScrollBar x:Name="PART_VerticalScrollBar" HorizontalAlignment="Right" Maximum="{TemplateBinding ScrollableHeight}" ViewportSize="{TemplateBinding ViewportHeight}"
+                     Value="{Binding VerticalOffset, Mode=OneWay, RelativeSource={RelativeSource TemplatedParent}}" Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"/></Grid>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <Style TargetType="ComboBoxItem">
+      <Setter Property="Foreground" Value="{StaticResource Snow}"/><Setter Property="Padding" Value="10,6"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem">
+        <Border x:Name="b" Background="Transparent" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsSelected" Value="True"><Setter Property="Foreground" Value="#FFC24B"/></Trigger>
+          <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="b" Property="Background" Value="#3A487A"/></Trigger>
+        </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style TargetType="ComboBox">
+      <Setter Property="Foreground" Value="{StaticResource Snow}"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
+        <Grid>
+          <ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+            <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+              <Border Background="#131A30" BorderBrush="#56649A" BorderThickness="1" CornerRadius="4">
+                <Path Data="M0,0 L5,5 L10,0" Stroke="#A9B4D6" StrokeThickness="1.5" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0"/></Border>
+            </ControlTemplate></ToggleButton.Template>
+          </ToggleButton>
+          <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" IsHitTestVisible="False" Margin="10,8,30,8" VerticalAlignment="Center"/>
+          <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False">
+            <Border Background="#2C3860" BorderBrush="#56649A" BorderThickness="1" CornerRadius="4" Margin="0,4,0,0" MaxHeight="260"
+                    MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
+              <ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer></Border>
+          </Popup>
+        </Grid></ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <Style TargetType="TabItem">
+      <Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem">
+        <Border x:Name="b" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,3" Padding="0,0,0,7" Margin="0,0,26,0">
+          <ContentPresenter ContentSource="Header" TextElement.FontFamily="{StaticResource Display}" TextElement.FontSize="18"/></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="#E8ECF7"/></Trigger>
+          <Trigger Property="IsSelected" Value="True"><Setter Property="Foreground" Value="#E8ECF7"/><Setter TargetName="b" Property="BorderBrush" Value="#E8ECF7"/></Trigger>
+        </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style TargetType="TabControl">
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabControl">
+        <DockPanel>
+          <TabPanel DockPanel.Dock="Top" IsItemsHost="True" Margin="0,0,0,20"/>
+          <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/>
+        </DockPanel></ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <Style x:Key="Row" TargetType="Border">
+      <Setter Property="BorderBrush" Value="{StaticResource Line}"/><Setter Property="BorderThickness" Value="0,0,0,1"/><Setter Property="Padding" Value="0,13"/>
+    </Style>
+    <Style x:Key="Note" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="FontSize" Value="13"/>
+    </Style>
+    <Style x:Key="Notice" TargetType="Border">
+      <Setter Property="Background" Value="{StaticResource Raised}"/><Setter Property="CornerRadius" Value="4"/><Setter Property="Padding" Value="14,12"/><Setter Property="Margin" Value="0,0,0,18"/>
     </Style>
   </Window.Resources>
 
   <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="290"/><ColumnDefinition/></Grid.ColumnDefinitions>
+
+    <!-- Kurt: program açıkken gözleri açık, kapalıyken kapalı. -->
+    <Border Background="{StaticResource Night}">
+      <StackPanel VerticalAlignment="Center" Margin="24,0">
+        <Viewbox Width="236" Height="236">
+          <Canvas x:Name="Wolf" Width="240" Height="240" Background="Transparent">
+            <Ellipse x:Name="Moon" Canvas.Left="12" Canvas.Top="12" Width="216" Height="216" Fill="#232E55"/>
+            <Path Fill="#4A5A94" Data="M120,66 L92,58 L46,6 L34,80 L12,122 L36,130 L30,156 L62,166 L92,214 L120,236 L148,214 L178,166 L210,156 L204,130 L228,122 L206,80 L194,6 L148,58 Z"/>
+            <Path Fill="#2A3564" Data="M54,32 L82,64 L50,84 Z M186,32 L158,64 L190,84 Z"/>
+            <Path Fill="#3A4880" Data="M120,66 L92,58 L50,96 L108,132 L120,104 L132,132 L190,96 L148,58 Z"/>
+            <Path Fill="#8796CC" Data="M120,104 L108,132 L100,168 L36,130 L30,156 L62,166 L92,214 L120,236 L148,214 L178,166 L210,156 L204,130 L140,168 L132,132 Z"/>
+            <Path Fill="#DDE4F8" Data="M100,168 L88,186 L96,214 L120,236 L144,214 L152,186 L140,168 L134,196 L106,196 Z"/>
+            <Path Fill="#131A30" Data="M104,190 L136,190 L130,204 L120,210 L110,204 Z"/>
+            <Path Data="M56,112 L100,138 M184,112 L140,138" Stroke="#131A30" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+            <Canvas x:Name="EyeLeft" Width="240" Height="240" RenderTransformOrigin="0.325,0.52"><Canvas.RenderTransform><ScaleTransform/></Canvas.RenderTransform>
+              <Path Fill="#FFC24B" Stroke="#131A30" StrokeThickness="4" StrokeLineJoin="Round" Data="M54,106 C70,102 94,114 102,138 C84,142 62,132 54,106 Z"/>
+              <Ellipse Canvas.Left="76" Canvas.Top="113" Width="9" Height="20" Fill="#131A30"/></Canvas>
+            <Canvas x:Name="EyeRight" Width="240" Height="240" RenderTransformOrigin="0.675,0.52"><Canvas.RenderTransform><ScaleTransform/></Canvas.RenderTransform>
+              <Path Fill="#FFC24B" Stroke="#131A30" StrokeThickness="4" StrokeLineJoin="Round" Data="M186,106 C170,102 146,114 138,138 C156,142 178,132 186,106 Z"/>
+              <Ellipse Canvas.Left="155" Canvas.Top="113" Width="9" Height="20" Fill="#131A30"/></Canvas>
+          </Canvas>
+        </Viewbox>
+        <TextBlock x:Name="StateText" FontFamily="{StaticResource Display}" FontSize="32" TextAlignment="Center" TextWrapping="Wrap" Margin="0,18,0,0" AutomationProperties.LiveSetting="Polite"/>
+        <TextBlock x:Name="StateHint" Style="{StaticResource Note}" TextAlignment="Center" Margin="0,4,0,0" MinHeight="36"/>
+        <Button x:Name="Power" HorizontalAlignment="Center" MinWidth="148" Padding="20,11" FontSize="15" Margin="0,16,0,0"/>
+      </StackPanel>
+    </Border>
+
     <!-- Kurulum -->
-    <StackPanel x:Name="InstallView" Visibility="Collapsed" VerticalAlignment="Center" Margin="40">
-      <TextBlock Text="W5LF DPI" FontSize="30" FontWeight="SemiBold"/>
-      <TextBlock TextWrapping="Wrap" Margin="0,12,0,0" Foreground="{StaticResource Muted}" LineHeight="21"
-        Text="Discord, Roblox ve senin seçtiğin siteler için yerel bağlantı aracı. Kurulum bir Windows hizmeti ekler ve yönetici onayı ister. Kaldırınca her şey geri alınır."/>
-      <Button x:Name="InstallButton" Style="{StaticResource Primary}" Content="Kur" HorizontalAlignment="Left" Padding="36,10" Margin="0,24,0,0"/>
-      <TextBlock x:Name="InstallNote" TextWrapping="Wrap" Margin="0,16,0,0" Foreground="{StaticResource Amber}"/>
+    <StackPanel x:Name="InstallView" Grid.Column="1" Visibility="Collapsed" VerticalAlignment="Center" Margin="48,0">
+      <TextBlock Text="Engellenen siteleri aç" FontFamily="{StaticResource Display}" FontSize="32" TextWrapping="Wrap"/>
+      <TextBlock TextWrapping="Wrap" Margin="0,12,0,0" Foreground="{StaticResource Muted}" FontSize="15" LineHeight="23"
+        Text="Discord ve Roblox hazır gelir, istediğin siteyi sen eklersin. Seçmediğin sitelere, oyunlara ve programlara dokunulmaz."/>
+      <Button x:Name="InstallButton" Style="{StaticResource Primary}" Content="Kur" HorizontalAlignment="Left" Padding="44,12" FontSize="15" Margin="0,28,0,0"/>
+      <TextBlock Style="{StaticResource Note}" Margin="0,14,0,0" Text="Windows yönetici onayı ister. Kaldırınca her şey geri alınır."/>
+      <TextBlock x:Name="InstallNote" TextWrapping="Wrap" Margin="0,14,0,0" Foreground="{StaticResource Amber}"/>
     </StackPanel>
 
-    <ScrollViewer x:Name="MainView" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
-      <StackPanel Margin="20">
-        <!-- Güç düğmesi: kurdun gözü. Açıkken göz açık, kapalıyken kapalı. -->
-        <Button x:Name="Power" Background="Transparent" Padding="0" HorizontalAlignment="Center" Margin="0,8,0,0" AutomationProperties.Name="Aç veya kapat">
-          <Grid Width="150" Height="96">
-            <Path x:Name="EyeOpen" Data="M3,48 C35,4 115,4 147,48 C115,92 35,92 3,48 Z" Fill="#18212A" Stroke="#F2B33D" StrokeThickness="3"/>
-            <Ellipse x:Name="Iris" Width="62" Height="62" Fill="#F2B33D"/>
-            <Ellipse x:Name="Pupil" Width="14" Height="48" Fill="#10161C"/>
-            <Path x:Name="EyeShut" Data="M3,44 C35,80 115,80 147,44" Stroke="#5B6C7A" StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Collapsed"/>
-          </Grid>
-        </Button>
-        <TextBlock x:Name="StateText" HorizontalAlignment="Center" FontSize="22" FontWeight="SemiBold" Margin="0,8,0,0"/>
-        <TextBlock x:Name="StateHint" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,2,0,18"/>
-
-        <Border x:Name="UpdateBox" Style="{StaticResource CardBox}" BorderBrush="{StaticResource Amber}" BorderThickness="1" Visibility="Collapsed">
+    <DockPanel x:Name="MainView" Grid.Column="1" Visibility="Collapsed" Margin="32,26,18,18">
+      <StackPanel DockPanel.Dock="Top" Margin="0,0,14,0">
+        <Border x:Name="UpdateBox" Style="{StaticResource Notice}" Visibility="Collapsed">
           <DockPanel>
             <Button x:Name="UpdateButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Güncelle"/>
             <TextBlock x:Name="UpdateText" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0"/>
           </DockPanel>
         </Border>
-
-        <Border x:Name="ConflictBox" Style="{StaticResource CardBox}" BorderBrush="{StaticResource Amber}" BorderThickness="1" Visibility="Collapsed">
-          <StackPanel>
-            <TextBlock x:Name="ConflictText" TextWrapping="Wrap"/>
-            <Button x:Name="MigrateButton" Style="{StaticResource Primary}" Content="W5LF DPI'a geç" HorizontalAlignment="Left" Margin="0,12,0,0"/>
-          </StackPanel>
+        <Border x:Name="ConflictBox" Style="{StaticResource Notice}" Visibility="Collapsed">
+          <DockPanel>
+            <Button x:Name="MigrateButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="W5LF DPI'a geç" VerticalAlignment="Center"/>
+            <TextBlock x:Name="ConflictText" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0"/>
+          </DockPanel>
         </Border>
-
-        <Border Style="{StaticResource CardBox}">
-          <StackPanel>
-            <CheckBox x:Name="Discord" Content="Discord"/>
-            <CheckBox x:Name="BridgeBox" Margin="0,14,0,0" AutomationProperties.Name="Discord güncelleme köprüsü">
-              <StackPanel Margin="0,0,16,0">
-                <TextBlock Text="Discord güncelleme köprüsü"/>
-                <TextBlock x:Name="BridgeNote" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource Muted}"/>
-              </StackPanel>
-            </CheckBox>
-            <Border Height="1" Background="{StaticResource Line}" Margin="0,12"/>
-            <CheckBox x:Name="Roblox" Content="Roblox"/>
-          </StackPanel>
-        </Border>
-
-        <Border Style="{StaticResource CardBox}">
-          <StackPanel>
-            <TextBlock Text="Sitelerim" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,10"/>
-            <DockPanel>
-              <Button x:Name="AddButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Ekle" Margin="8,0,0,0"/>
-              <Button x:Name="CheckButton" DockPanel.Dock="Right" Content="Denetle" Margin="8,0,0,0"/>
-              <Grid>
-                <TextBox x:Name="SiteBox" Background="#10161C" Foreground="#E6EDF2" CaretBrush="#E6EDF2" BorderBrush="{StaticResource Line}" Padding="8,7" VerticalContentAlignment="Center" AutomationProperties.Name="Site adresi"/>
-                <TextBlock x:Name="SiteHint" Text="Adresi veya bağlantıyı yapıştır" Foreground="#6F8190" Margin="12,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
-              </Grid>
-            </DockPanel>
-            <TextBlock x:Name="SiteNote" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,10,0,0"/>
-            <Border x:Name="RestartBox" Visibility="Collapsed" BorderBrush="#F2B33D" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,10,0,0">
-              <DockPanel>
-                <Button x:Name="RestartOk" DockPanel.Dock="Right" Content="Tamam" VerticalAlignment="Center" Margin="10,0,0,0"/>
-                <TextBlock x:Name="RestartText" TextWrapping="Wrap" VerticalAlignment="Center"/>
-              </DockPanel>
-            </Border>
-            <StackPanel x:Name="Sites" Margin="0,6,0,0"/>
-            <StackPanel x:Name="SuggestBox" Visibility="Collapsed" Margin="0,14,0,0">
-              <TextBlock Text="Hazır siteler" FontSize="12" Foreground="{StaticResource Muted}" Margin="0,0,0,6"/>
-              <WrapPanel x:Name="Suggest" Margin="0,0,0,-8"/>
-            </StackPanel>
-          </StackPanel>
-        </Border>
-
-        <Border Style="{StaticResource CardBox}">
-          <StackPanel>
-            <CheckBox x:Name="AutoStart" Content="Bilgisayar açılınca başlasın"/>
-            <DockPanel Margin="0,14,0,0">
-              <ComboBox x:Name="Method" DockPanel.Dock="Right" Width="190" Foreground="#10161C" AutomationProperties.Name="Bölme yöntemi"/>
-              <TextBlock Text="Yöntem" VerticalAlignment="Center"/>
-            </DockPanel>
-            <TextBlock x:Name="MethodNote" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource Muted}" Margin="0,4,0,0"/>
-            <WrapPanel Margin="0,14,0,-8">
-              <Button x:Name="TestButton" Content="Bağlantı testi" Margin="0,0,8,8"/>
-              <Button x:Name="LogButton" Content="Günlük" Margin="0,0,8,8"/>
-              <Button x:Name="UpdateCheckButton" Content="Güncelleme ara" Margin="0,0,8,8"/>
-              <Button x:Name="UninstallButton" Content="Kaldır" Margin="0,0,0,8"/>
-            </WrapPanel>
-            <TextBox x:Name="Output" Visibility="Collapsed" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="240" VerticalScrollBarVisibility="Auto"
-                     Background="#10161C" Foreground="#C4D0D9" BorderThickness="0" Padding="10" Margin="0,14,0,0" FontSize="13"/>
-          </StackPanel>
-        </Border>
-
-        <TextBlock x:Name="VersionText" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,0,0,4"/>
-        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="12"
-          Text="Site tarayıcıda açılmazsa tarayıcının Güvenli DNS ayarını kapat ve tarayıcıyı yeniden başlat."/>
+        <TextBlock x:Name="ErrorText" TextWrapping="Wrap" Foreground="{StaticResource Amber}" Margin="0,0,0,16" Visibility="Collapsed"/>
       </StackPanel>
-    </ScrollViewer>
+
+      <TabControl x:Name="Tabs">
+        <TabItem Header="Siteler">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Top" Margin="0,0,14,6">
+              <DockPanel>
+                <Button x:Name="AddButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Ekle" Margin="8,0,0,0"/>
+                <Button x:Name="CheckButton" DockPanel.Dock="Right" Content="Denetle" Margin="8,0,0,0"/>
+                <Grid>
+                  <TextBox x:Name="SiteBox" VerticalContentAlignment="Center" AutomationProperties.Name="Site adresi"/>
+                  <TextBlock x:Name="SiteHint" Text="Adresi veya bağlantıyı yapıştır" Foreground="#93A0C8" Margin="13,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                </Grid>
+              </DockPanel>
+              <TextBlock x:Name="SiteNote" Style="{StaticResource Note}" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite"/>
+              <Border x:Name="RestartBox" Style="{StaticResource Notice}" Visibility="Collapsed" Margin="0,4,0,8">
+                <DockPanel>
+                  <Button x:Name="RestartOk" DockPanel.Dock="Right" Background="#43528A" Content="Tamam" VerticalAlignment="Center" Margin="14,0,0,0"/>
+                  <TextBlock x:Name="RestartText" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                </DockPanel>
+              </Border>
+            </StackPanel>
+            <ScrollViewer Style="{StaticResource Page}">
+              <StackPanel Margin="0,0,14,0">
+                <Border Style="{StaticResource Row}"><CheckBox x:Name="Discord" Content="Discord" FontSize="15"/></Border>
+                <Border Style="{StaticResource Row}"><CheckBox x:Name="Roblox" Content="Roblox" FontSize="15"/></Border>
+                <StackPanel x:Name="Sites"/>
+                <StackPanel x:Name="SuggestBox" Visibility="Collapsed" Margin="0,20,0,0">
+                  <TextBlock Text="Tek tıkla ekle" Style="{StaticResource Note}" Margin="0,0,0,8"/>
+                  <WrapPanel x:Name="Suggest"/>
+                </StackPanel>
+              </StackPanel>
+            </ScrollViewer>
+          </DockPanel>
+        </TabItem>
+
+        <TabItem Header="Ayarlar">
+          <ScrollViewer Style="{StaticResource Page}">
+            <StackPanel Margin="0,0,14,0">
+              <Border Style="{StaticResource Row}" Padding="0,0,0,16"><CheckBox x:Name="AutoStart" Content="Bilgisayar açılınca başlasın" FontSize="15"/></Border>
+              <Border Style="{StaticResource Row}" Padding="0,16">
+                <DockPanel>
+                  <ComboBox x:Name="Method" DockPanel.Dock="Right" Width="196" VerticalAlignment="Center" Margin="20,0,0,0" AutomationProperties.Name="Bölme yöntemi"/>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Yöntem" FontSize="15"/>
+                    <TextBlock x:Name="MethodNote" Style="{StaticResource Note}" Margin="0,2,0,0"/>
+                  </StackPanel>
+                </DockPanel>
+              </Border>
+              <Border Style="{StaticResource Row}" Padding="0,16">
+                <DockPanel>
+                  <Button x:Name="UpdateCheckButton" DockPanel.Dock="Right" Content="Güncelleme ara" VerticalAlignment="Center" Margin="20,0,0,0"/>
+                  <TextBlock x:Name="VersionText" FontSize="15" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                </DockPanel>
+              </Border>
+              <Border Style="{StaticResource Row}" BorderThickness="0" Padding="0,16">
+                <DockPanel>
+                  <Button x:Name="UninstallButton" DockPanel.Dock="Right" Content="Kaldır" VerticalAlignment="Center" Margin="20,0,0,0"/>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Programı kaldır" FontSize="15"/>
+                    <TextBlock Style="{StaticResource Note}" Margin="0,2,0,0" Text="Ayarların ve site listen de silinir."/>
+                  </StackPanel>
+                </DockPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+
+        <TabItem Header="Sorun giderme">
+          <DockPanel Margin="0,0,14,0">
+            <Border DockPanel.Dock="Top" Style="{StaticResource Row}" Padding="0,0,0,16">
+              <CheckBox x:Name="BridgeBox" AutomationProperties.Name="Discord güncelleme köprüsü">
+                <StackPanel Margin="0,0,20,0">
+                  <TextBlock Text="Discord güncelleme köprüsü" FontSize="15"/>
+                  <TextBlock x:Name="BridgeNote" Style="{StaticResource Note}" Margin="0,2,0,0"/>
+                </StackPanel>
+              </CheckBox>
+            </Border>
+            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Note}" Margin="0,14,0,0"
+              Text="Site tarayıcıda açılmıyorsa tarayıcının bütün pencerelerini kapatıp yeniden aç. Yine açılmazsa tarayıcının Güvenli DNS ayarını kapat."/>
+            <WrapPanel DockPanel.Dock="Top" Margin="0,16,0,0">
+              <Button x:Name="TestButton" Content="Bağlantı testi" Margin="0,0,8,0"/>
+              <Button x:Name="LogButton" Content="Günlük"/>
+            </WrapPanel>
+            <TextBox x:Name="Output" Visibility="Collapsed" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                     BorderThickness="0" Padding="14,12" Margin="0,14,0,0" FontSize="13" AutomationProperties.Name="Sonuç"/>
+          </DockPanel>
+        </TabItem>
+      </TabControl>
+    </DockPanel>
   </Grid>
 </Window>

@@ -35,6 +35,10 @@ namespace W5lf
         readonly ComboBox method;
         readonly TextBlock methodNote;
         readonly StackPanel sites;
+        readonly UIElement restartBox, suggestBox;
+        readonly TextBlock restartText;
+        readonly WrapPanel suggest;
+        string sitesShown, force; // force: denetimi geçmeyen ama "Yine de ekle" denebilecek adres
         bool enabled, showing, quitting, toldTray, polling;
         int busy, misses;
         bool? bridgeWas;
@@ -59,6 +63,8 @@ namespace W5lf
             stateText = Get<TextBlock>("StateText"); stateHint = Get<TextBlock>("StateHint"); installNote = Get<TextBlock>("InstallNote");
             conflictText = Get<TextBlock>("ConflictText"); siteHint = Get<TextBlock>("SiteHint"); siteNote = Get<TextBlock>("SiteNote");
             siteBox = Get<TextBox>("SiteBox"); output = Get<TextBox>("Output"); sites = Get<StackPanel>("Sites");
+            restartBox = Get<UIElement>("RestartBox"); restartText = Get<TextBlock>("RestartText"); suggestBox = Get<UIElement>("SuggestBox"); suggest = Get<WrapPanel>("Suggest");
+            Get<Button>("RestartOk").Click += delegate { restartBox.Visibility = Visibility.Collapsed; };
 
             power.Click += async delegate { await Change(enabled ? "KAPAT" : "AC"); };
             updateBox = Get<UIElement>("UpdateBox"); updateText = Get<TextBlock>("UpdateText"); versionText = Get<TextBlock>("VersionText");
@@ -77,9 +83,9 @@ namespace W5lf
                 await Change("KOPRU\t" + (on ? 1 : 0));
             });
             OnToggle(autoStart, async on => { if (await Change("OTOMATIK\t" + (on ? 1 : 0)) && pipe == PipeServer.DefaultName) SetRun(on); });
-            siteBox.TextChanged += delegate { siteHint.Visibility = siteBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; };
-            siteBox.KeyDown += async (o, e) => { if (e.Key == Key.Enter && addButton.IsEnabled) await Add(); };
-            addButton.Click += async delegate { await Add(); };
+            siteBox.TextChanged += delegate { SetForce(null); siteHint.Visibility = siteBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; };
+            siteBox.KeyDown += async (o, e) => { if (e.Key == Key.Enter && addButton.IsEnabled) await Add(siteBox.Text); };
+            addButton.Click += async delegate { await Add(siteBox.Text); };
             checkButton.Click += async delegate { await Check(); };
             testButton.Click += async delegate { await Test(); };
             logButton.Click += async delegate { await ShowLog(); };
@@ -219,8 +225,24 @@ namespace W5lf
             if (next.Length > 0 && next != toldVersion) { toldVersion = next; tray.ShowBalloonTip(5000, "W5LF DPI", "Yeni sürüm hazır: " + next + ". Güncellemek için paneli aç.", WinForms.ToolTipIcon.None); }
             if (v("surum") != Updater.Current.ToString() && pipe == PipeServer.DefaultName) { Restart(); return; }
 
+            // Yalnızca değişince yeniden kur; yoksa klavye odağı her yenilemede kaybolur.
+            string[][] mine = rows.Where(x => x[0] == "site").ToArray();
+            string key = string.Join("\n", mine.Select(r => string.Join("\t", r)));
+            if (key == sitesShown) return;
+            sitesShown = key;
             sites.Children.Clear();
-            foreach (string[] r in rows.Where(x => x[0] == "site")) sites.Children.Add(SiteRow(r[1], r.Length > 2 && r[2] == "1"));
+            foreach (string[] r in mine) sites.Children.Add(SiteRow(r[1], r.Length > 2 && r[2] == "1"));
+            suggest.Children.Clear();
+            foreach (string[] s in Domains.Suggested.Where(s => Domains.Match(s[1], mine.Select(r => r[1])) == null)) suggest.Children.Add(SuggestButton(s[0], s[1]));
+            suggestBox.Visibility = suggest.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        UIElement SuggestButton(string name, string site)
+        {
+            var b = new Button { Content = "+ " + name, Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 0, 8, 8), ToolTip = site };
+            System.Windows.Automation.AutomationProperties.SetName(b, name + " ekle");
+            b.Click += async delegate { if (addButton.IsEnabled) { siteBox.Text = site; await Add(site); } };
+            return b;
         }
 
         UIElement SiteRow(string site, bool conflict)
@@ -254,13 +276,44 @@ namespace W5lf
             return error == null;
         }
 
-        async Task Add()
+        void SetForce(string text)
         {
-            string site = siteBox.Text;
-            siteNote.Text = "";
-            if (!await Change("EKLE\t" + site.Replace("\t", " "))) return;
-            siteBox.Clear();
-            siteNote.Text = "Eklendi. Site açıksa sekmesini kapatıp yeniden aç.";
+            force = text;
+            addButton.Content = text == null ? "Ekle" : "Yine de ekle";
+        }
+
+        /// <summary>Önce denetler. Site zaten açılıyorsa ya da açılamıyorsa eklemez; ikinci tıklama yine de ekler.</summary>
+        async Task Add(string text)
+        {
+            bool forced = force != null && force == text;
+            string name = text.Trim();
+            restartBox.Visibility = Visibility.Collapsed;
+            siteNote.Text = forced ? "" : "Denetleniyor…";
+            addButton.IsEnabled = checkButton.IsEnabled = false;
+            busy++;
+            try
+            {
+                if (!forced)
+                {
+                    string[] r = (await Send("DENETLE\t" + text.Replace("\t", " "))).Split('\t');
+                    name = r[1];
+                    if (siteBox.Text != text) { siteNote.Text = ""; return; } // denetim sürerken adres değişti
+                    if (r[0] != "CanOpen")
+                    {
+                        siteNote.Text = r[2] + " Eklenmedi.";
+                        SetForce(text);
+                        return;
+                    }
+                }
+                if (!await Change("EKLE\t" + text.Replace("\t", " "))) return;
+                siteBox.Clear();
+                siteNote.Text = "";
+                restartText.Text = (forced ? "Site" : name) + " eklendi. Tarayıcının bütün pencerelerini kapatıp yeniden aç; yoksa eski engel sayfası görünebilir.";
+                restartBox.Visibility = Visibility.Visible;
+            }
+            catch (InvalidOperationException e) { siteNote.Text = e.Message; }
+            catch (Exception) { siteNote.Text = "Hizmete ulaşılamıyor."; }
+            finally { busy--; addButton.IsEnabled = checkButton.IsEnabled = true; }
         }
 
         async Task Check()

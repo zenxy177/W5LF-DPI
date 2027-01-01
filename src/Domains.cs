@@ -16,6 +16,13 @@ namespace W5lf
 
         public static readonly string[] Roblox = { "roblox.com", "rbxcdn.com", "rbx.com", "ro.blox.com" };
 
+        /// <summary>Panelde tek tıkla eklenen siteler: görünen ad, adres. Ocak 2027'de operatör DNS'inde engelli oldukları ölçüldü.</summary>
+        public static readonly string[][] Suggested =
+        {
+            new[] { "Wattpad", "wattpad.com" }, new[] { "Pastebin", "pastebin.com" },
+            new[] { "TuneIn", "tunein.com" }, new[] { "4shared", "4shared.com" }
+        };
+
         // com.tr, co.uk gibi: iki harfli ülke uzantısının önünde gelince tek başına site adı değildir.
         static readonly HashSet<string> SecondLevel = new HashSet<string>(StringComparer.Ordinal)
         {

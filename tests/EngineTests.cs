@@ -155,6 +155,16 @@ namespace W5lf
             Eq("9.9.9.9", r.ResolveAsync("a.com").Result.Addresses[0].ToString());
         }
 
+        static void Test_SuggestedSites()
+        {
+            foreach (string[] s in Domains.Suggested)
+            {
+                Eq(s[1], Domains.Normalize("https://www." + s[1] + "/a/b?c=1#d"));
+                Ok(Domains.Match(s[1], Domains.Discord.Concat(Domains.Roblox)) == null, s[1] + " zaten hazır serviste");
+            }
+            Eq(Domains.Suggested.Length, Domains.Suggested.Select(s => s[1]).Distinct().Count());
+        }
+
         static void Test_StuckEverywhereStartsOver()
         {
             var d = new Dialer(null);

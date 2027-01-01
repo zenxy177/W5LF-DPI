@@ -22,6 +22,8 @@ namespace W5lf
         static readonly string[] Servers = { "1.1.1.1", "8.8.8.8", "1.0.0.1", "94.140.14.14", "8.8.4.4" };
         readonly ConcurrentDictionary<string, Entry> cache = new ConcurrentDictionary<string, Entry>();
         readonly HttpClient http;
+        /// <summary>Sorguyu soran işlev; testler değiştirir.</summary>
+        public Func<byte[], Task<byte[]>> Ask;
         int first; // en son cevap veren sunucu önce denenir
         int nextId = Environment.TickCount;
 
@@ -32,6 +34,7 @@ namespace W5lf
             http = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false, UseCookies = false });
             http.Timeout = TimeSpan.FromSeconds(5);
             http.MaxResponseContentBufferSize = 65536;
+            Ask = QueryAsync;
         }
 
         async Task<byte[]> AskHttps(string server, byte[] query)
@@ -115,24 +118,37 @@ namespace W5lf
         {
             Entry e;
             if (cache.TryGetValue(host, out e) && e.Expires > DateTime.UtcNow) return new Answer { Addresses = e.Addresses, Rcode = e.Rcode };
-            Exception error;
-            try
+            // Süresi yeni dolduysa bağlantıyı bekletme: eskisini ver, arka planda yenile.
+            if (e != null && e.Addresses.Length > 0 && e.Expires.AddHours(1) > DateTime.UtcNow)
             {
-                byte[] r = await QueryAsync(DnsMessage.BuildQuery(host, DnsMessage.A, Interlocked.Increment(ref nextId) & 0xFFFF)).ConfigureAwait(false);
-                int ttl;
-                var fresh = new Entry
-                {
-                    Addresses = DnsMessage.ReadAddresses(r, r.Length, out ttl).Where(Net.IsPublic).ToArray(),
-                    Rcode = DnsMessage.Parse(r, r.Length).Rcode
-                };
-                fresh.Expires = DateTime.UtcNow.AddSeconds(Math.Max(30, Math.Min(ttl, 600)));
-                if (cache.Count > 2000) cache.Clear();
-                cache[host] = fresh;
-                return new Answer { Addresses = fresh.Addresses, Rcode = fresh.Rcode };
+                cache[host] = new Entry { Addresses = e.Addresses, Rcode = e.Rcode, Expires = DateTime.UtcNow.AddSeconds(10) };
+                Forget(FetchAsync(host));
+                return new Answer { Addresses = e.Addresses, Rcode = e.Rcode };
             }
-            catch (IOException x) { error = x; }
-            if (e != null) return new Answer { Addresses = e.Addresses, Rcode = e.Rcode }; // ağ kesikse eskisi işe yarayabilir
-            throw error;
+            try { return await FetchAsync(host).ConfigureAwait(false); }
+            catch (IOException)
+            {
+                if (e == null) throw;
+                return new Answer { Addresses = e.Addresses, Rcode = e.Rcode }; // ağ kesikse eskisi işe yarayabilir
+            }
+        }
+
+        /// <summary>Kayıtların süresini dolmuş sayar; testler için.</summary>
+        public void Expire() { foreach (Entry e in cache.Values) e.Expires = DateTime.UtcNow.AddSeconds(-1); }
+
+        async Task<Answer> FetchAsync(string host)
+        {
+            byte[] r = await Ask(DnsMessage.BuildQuery(host, DnsMessage.A, Interlocked.Increment(ref nextId) & 0xFFFF)).ConfigureAwait(false);
+            int ttl;
+            var fresh = new Entry
+            {
+                Addresses = DnsMessage.ReadAddresses(r, r.Length, out ttl).Where(Net.IsPublic).ToArray(),
+                Rcode = DnsMessage.Parse(r, r.Length).Rcode
+            };
+            fresh.Expires = DateTime.UtcNow.AddSeconds(Math.Max(30, Math.Min(ttl, 600)));
+            if (cache.Count > 2000) cache.Clear();
+            cache[host] = fresh;
+            return new Answer { Addresses = fresh.Addresses, Rcode = fresh.Rcode };
         }
     }
 }

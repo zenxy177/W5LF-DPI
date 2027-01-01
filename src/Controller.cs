@@ -29,6 +29,7 @@ namespace W5lf
         string error = "";
         Timer timer;
         bool stopped;
+        readonly System.Diagnostics.Stopwatch sinceStart = System.Diagnostics.Stopwatch.StartNew();
 
         public Controller(string dataDir, IRules rules)
         {
@@ -59,7 +60,7 @@ namespace W5lf
                 Apply();
             }
             System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += OnNetworkChanged;
-            TuneSoon(5000);
+            TuneSoon(500);
             // Sonradan kapanan/açılan başka DPI programlarını ve geçici hataları yakalar.
             // Hata varsa (ör. güncellemede eski süreç portu henüz bırakmadıysa) çabuk yeniden dener.
             timer = new Timer(x =>
@@ -68,10 +69,10 @@ namespace W5lf
                 {
                     if (stopped) return;
                     Apply();
-                    timer.Change(error == "" ? 30000 : 2000, Timeout.Infinite);
+                    timer.Change(NextCheck(), Timeout.Infinite);
                 }
             }, null, Timeout.Infinite, Timeout.Infinite);
-            lock (gate) if (!stopped) timer.Change(error == "" ? 30000 : 2000, Timeout.Infinite);
+            lock (gate) if (!stopped) timer.Change(NextCheck(), Timeout.Infinite);
         }
 
         /// <summary>Açılıştan kısa süre sonra, ardından 12 saatte bir yeni sürüme bakar. Yalnızca hizmette çağrılır.</summary>
@@ -90,6 +91,9 @@ namespace W5lf
                 TuneSoon(4000); // olay art arda gelir, sonuncusundan sonra bir kez çalışır
             }
         }
+
+        // Güncellemeden hemen sonra port birkaç yüz ms içinde boşalır; ilk 10 saniye sık dene ki kesinti kısa sürsün.
+        int NextCheck() { return error == "" ? 30000 : sinceStart.ElapsedMilliseconds < 10000 ? 200 : 2000; }
 
         void TuneSoon(int ms) { if (!stopped) tuneTimer.Change(ms, Timeout.Infinite); }
 

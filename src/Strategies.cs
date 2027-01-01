@@ -113,6 +113,13 @@ namespace W5lf
             return list;
         }
 
+        // Parçalar ayrı paket olsun diye 1 ms ara. Task.Delay Windows'ta en az ~15 ms sürdüğü için her bağlantıyı geciktirir.
+        static void ShortPause()
+        {
+            var w = System.Diagnostics.Stopwatch.StartNew();
+            while (w.Elapsed.TotalMilliseconds < 1) System.Threading.Thread.SpinWait(50);
+        }
+
         public async Task SendAsync(Socket s, ClientHello h)
         {
             s.NoDelay = true;
@@ -131,7 +138,9 @@ namespace W5lf
                     s.Ttl = ttl;
                 }
                 else s.Send(data, flags);
-                if (i + 1 < chunks.Count) await Task.Delay(5).ConfigureAwait(false);
+                if (i + 1 == chunks.Count) break;
+                if (c.Oob) await Task.Delay(5).ConfigureAwait(false);
+                else if (!c.Ttl1) ShortPause();
             }
         }
     }

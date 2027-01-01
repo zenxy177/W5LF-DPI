@@ -118,6 +118,43 @@ namespace W5lf
             finally { engine.Stop(); l.Close(); }
         }
 
+        static void Test_PlainSplitIsFast()
+        {
+            var l = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            l.Bind(new IPEndPoint(IPAddress.Parse("127.87.99.4"), 0)); l.Listen(1);
+            var c = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            c.Connect(l.LocalEndPoint);
+            ClientHello h = Hello("ornek.com");
+            Strategy s = Strategy.Find("kayit-parca");
+            s.SendAsync(c, h).Wait(); // ilk çağrı derlenir
+            long best = long.MaxValue;
+            for (int i = 0; i < 5; i++) { var w = System.Diagnostics.Stopwatch.StartNew(); s.SendAsync(c, h).Wait(); best = Math.Min(best, w.ElapsedMilliseconds); }
+            c.Close(); l.Close();
+            Ok(best < 8, "bölme " + best + " ms sürdü");
+        }
+
+        static void Test_StaleDnsDoesNotWait()
+        {
+            var r = new Resolver();
+            int asked = 0;
+            var slow = new TaskCompletionSource<bool>();
+            r.Ask = async q =>
+            {
+                if (++asked > 1) await slow.Task;
+                return DnsMessage.BuildReply(q, DnsMessage.Parse(q, q.Length), 0, IPAddress.Parse(asked > 1 ? "9.9.9.9" : "8.8.8.8"), 60);
+            };
+            Eq("8.8.8.8", r.ResolveAsync("a.com").Result.Addresses[0].ToString());
+            r.Expire();
+            Task<Resolver.Answer> t = r.ResolveAsync("a.com");
+            Ok(t.Wait(1000), "süresi dolan kayıt bağlantıyı bekletmemeli");
+            Eq("8.8.8.8", t.Result.Addresses[0].ToString());
+            r.ResolveAsync("a.com").Wait();
+            Eq(2, asked); // yenileme bir kez istenir
+            slow.SetResult(true);
+            System.Threading.Thread.Sleep(200);
+            Eq("9.9.9.9", r.ResolveAsync("a.com").Result.Addresses[0].ToString());
+        }
+
         static void Test_StuckEverywhereStartsOver()
         {
             var d = new Dialer(null);

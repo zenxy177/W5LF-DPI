@@ -196,6 +196,12 @@
             <TextBlock x:Name="UpdateText" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0"/>
           </DockPanel>
         </Border>
+        <Border x:Name="RivalBox" Style="{StaticResource Notice}" Visibility="Collapsed">
+          <DockPanel>
+            <Button x:Name="RivalOk" DockPanel.Dock="Right" Background="#43528A" Content="Tamam" VerticalAlignment="Center" Margin="14,0,0,0"/>
+            <TextBlock x:Name="RivalText" TextWrapping="Wrap" VerticalAlignment="Center"/>
+          </DockPanel>
+        </Border>
         <Border x:Name="ConflictBox" Style="{StaticResource Notice}" Visibility="Collapsed">
           <DockPanel>
             <Button x:Name="MigrateButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="W5LF DPI'a geç" VerticalAlignment="Center"/>

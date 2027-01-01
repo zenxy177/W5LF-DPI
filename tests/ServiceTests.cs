@@ -24,6 +24,7 @@ namespace W5lf
             Log.FilePath = Path.Combine(dir, "gunluk.txt");
             var rules = new FakeRules();
             if (args.Contains("--cakisma")) { rules.Taken.Add("discord.com"); rules.Taken.Add("roblox.com"); }
+            if (args.Contains("--rakip")) Rivals.ProcessNames = () => new[] { "explorer", "goodbyedpi", "winws", "winws2" };
             var c = new Controller(dir, rules);
             var pipe = new PipeServer("W5LF.DENEME", null, c.Execute);
             c.Start(); pipe.Start();
@@ -33,6 +34,43 @@ namespace W5lf
             System.Threading.Thread.Sleep(1000 * (at < 0 ? 50 : int.Parse(args[at + 1])));
             Console.WriteLine(Log.Tail(40));
             pipe.Stop(); c.Stop(); Directory.Delete(dir, true);
+        }
+
+        static void Test_RivalNames()
+        {
+            Func<string[]> old = Rivals.ProcessNames;
+            try
+            {
+                Rivals.ProcessNames = () => new[] { "explorer", "WINWS", "winws2", "GoodbyeDPI", "warp-svc", "W5LF DPI" };
+                Eq("GoodbyeDPI, zapret", string.Join(", ", Rivals.Running()));
+                Rivals.ProcessNames = () => new[] { "explorer", "chrome" };
+                Eq(0, Rivals.Running().Length);
+            }
+            finally { Rivals.ProcessNames = old; }
+            Ok(Rivals.ProcessNames().Length > 5, "gerçek süreç listesi okunmalı");
+        }
+
+        static void Test_PortHolder()
+        {
+            var at = System.Net.IPAddress.Parse("127.87.99.5");
+            int port = 20000 + new Random().Next(20000);
+            Eq(null, Rivals.Holder(false, port, at));
+            foreach (bool udp in new[] { false, true })
+            {
+                string make = udp ? "$s=New-Object Net.Sockets.UdpClient (New-Object Net.IPEndPoint ([Net.IPAddress]'127.87.99.5'),PORT)"
+                    : "$s=New-Object Net.Sockets.TcpListener ([Net.IPAddress]'127.87.99.5'),PORT; $s.Start()";
+                using (var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell.exe",
+                    "-NoProfile -Command \"" + make.Replace("PORT", port.ToString()) + "; 'hazir'; Start-Sleep 20\"") { UseShellExecute = false, RedirectStandardOutput = true }))
+                {
+                    try
+                    {
+                        Eq("hazir", p.StandardOutput.ReadLine());
+                        Eq("powershell", Rivals.Holder(udp, port, at));
+                        Eq(null, Rivals.Holder(udp, port, System.Net.IPAddress.Parse("127.87.99.6")));
+                    }
+                    finally { p.Kill(); p.WaitForExit(); }
+                }
+            }
         }
 
         static void Test_RetryWhenPortBusy()

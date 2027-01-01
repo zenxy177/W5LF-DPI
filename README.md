@@ -23,6 +23,11 @@ Bağlantının ilk mesajı 20 farklı yöntemle bölünebilir. **Otomatik** seç
 
 Paneldeki **Yöntem** kutusundan tek bir yöntem de seçebilirsin; o zaman başkasına geçilmez.
 
+## Başka DPI araçları
+
+GoodbyeDPI, zapret, ByeDPI, SpoofDPI, PowerTunnel veya GreenTunnel açıksa panel uyarır. Discord, Roblox ya da gerekli bir port
+başka bir programdaysa o programın adını gösterir. W5LF DPI bu programları kendisi kapatmaz. EMYDPI için panelde ayrıca geçiş düğmesi vardır.
+
 ## Güncelleme
 
 Program günde iki kez bu deponun son sürümüne bakar. Yeni sürüm varsa panelde **Güncelle** düğmesi çıkar.

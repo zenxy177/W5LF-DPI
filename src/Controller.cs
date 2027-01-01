@@ -26,7 +26,8 @@ namespace W5lf
         readonly Timer tuneTimer;
         string bridgeError = "";
         HashSet<string> conflicts = new HashSet<string>();
-        string error = "";
+        string error = "", rivals = "", siteHolder = "";
+        DateTime rivalsAt;
         Timer timer;
         bool stopped;
         readonly System.Diagnostics.Stopwatch sinceStart = System.Diagnostics.Stopwatch.StartNew();
@@ -209,10 +210,24 @@ namespace W5lf
             return list.ToArray();
         }
 
+        // Panel 4 saniyede bir sorar; süreç listesi en çok 3 saniyede bir okunur.
+        void LookForRivals()
+        {
+            if ((DateTime.UtcNow - rivalsAt).TotalSeconds < 3) return;
+            rivalsAt = DateTime.UtcNow;
+            try
+            {
+                rivals = string.Join(", ", Rivals.Running());
+                siteHolder = conflicts.Count > 0 ? Rivals.SiteHolder() ?? "" : "";
+            }
+            catch (Exception e) { rivals = siteHolder = ""; Log.Write("Diğer programlara bakılamadı: " + e.Message); }
+        }
+
         string Status()
         {
             lock (gate)
             {
+                LookForRivals();
                 var b = new StringBuilder("TAMAM\n");
                 Action<string, string> add = (k, v) => b.Append(k).Append('\t').Append(v.Replace('\n', ' ').Replace('\r', ' ')).Append('\n');
                 add("acik", config.Enabled ? "1" : "0");
@@ -222,6 +237,8 @@ namespace W5lf
                 add("otomatik", config.AutoStart ? "1" : "0");
                 add("discord-cakisma", Domains.Discord.Any(conflicts.Contains) ? "1" : "0");
                 add("roblox-cakisma", Domains.Roblox.Any(conflicts.Contains) ? "1" : "0");
+                add("rakip", rivals);
+                add("cakisma-sahibi", siteHolder);
                 add("kopru", config.Bridge ? "1" : "0");
                 add("kopru-calisiyor", bridge.Running ? "1" : "0");
                 add("kopru-hata", bridgeError);

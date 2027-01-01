@@ -55,7 +55,7 @@ namespace W5lf
                 catch (SocketException)
                 {
                     if (dns != null) dns.Close();
-                    throw new IOException("Yerel DNS açılamadı: 53 numaralı port başka bir programda.");
+                    throw new IOException("Yerel DNS açılamadı: 53 numaralı port " + Busy(true, 53, DnsAddress));
                 }
                 running = true;
                 try { EnsureListening(0); }
@@ -63,7 +63,7 @@ namespace W5lf
                 {
                     running = false;
                     dns.Close();
-                    throw new IOException("443 numaralı port başka bir programda.");
+                    throw new IOException("443 numaralı port " + Busy(false, 443, SlotAddress(0)));
                 }
             }
             Resolver.Forget(DnsLoop(dns));
@@ -82,6 +82,12 @@ namespace W5lf
                 foreach (Socket s in open.ToArray()) s.Close();
                 open.Clear();
             }
+        }
+
+        static string Busy(bool udp, int port, IPAddress at)
+        {
+            string who = Rivals.Holder(udp, port, at);
+            return who == null ? "başka bir programda." : "şu programda: " + who + ".";
         }
 
         static IPAddress SlotAddress(int slot) { return new IPAddress(new byte[] { 127, 87, Block, (byte)(PoolFirst + slot) }); }

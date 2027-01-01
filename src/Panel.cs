@@ -27,13 +27,13 @@ namespace W5lf
         readonly Window window;
         readonly WinForms.NotifyIcon tray;
         readonly DispatcherTimer timer;
-        readonly UIElement installView, mainView, conflictBox, updateBox;
+        readonly UIElement installView, mainView, conflictBox, updateBox, rivalBox;
         readonly FrameworkElement eyeLeft, eyeRight;
         readonly System.Windows.Shapes.Shape moon;
         readonly Style quiet, row;
         readonly Button power, installButton, migrateButton, addButton, checkButton, testButton, logButton, uninstallButton, updateButton, updateCheckButton;
         readonly CheckBox discord, roblox, autoStart, bridgeBox;
-        readonly TextBlock stateText, stateHint, installNote, conflictText, siteHint, siteNote, bridgeNote, errorText, updateText, versionText;
+        readonly TextBlock stateText, stateHint, installNote, conflictText, rivalText, siteHint, siteNote, bridgeNote, errorText, updateText, versionText;
         readonly TextBox siteBox, output;
         readonly ComboBox method;
         readonly TextBlock methodNote;
@@ -47,7 +47,7 @@ namespace W5lf
         int busy, misses;
         bool? bridgeWas;
         DateTime discordChecked;
-        string toldVersion = "";
+        string toldVersion = "", rivalsNow = "", rivalsSeen = "", toldRivals = "";
 
         T Get<T>(string name) where T : class { return (T)window.FindName(name); }
 
@@ -73,6 +73,8 @@ namespace W5lf
             Get<Button>("RestartOk").Click += delegate { restartBox.Visibility = Visibility.Collapsed; };
 
             power.Click += async delegate { await Change(enabled ? "KAPAT" : "AC"); };
+            rivalBox = Get<UIElement>("RivalBox"); rivalText = Get<TextBlock>("RivalText");
+            Get<Button>("RivalOk").Click += delegate { rivalsSeen = rivalsNow; rivalBox.Visibility = Visibility.Collapsed; };
             updateBox = Get<UIElement>("UpdateBox"); updateText = Get<TextBlock>("UpdateText"); versionText = Get<TextBlock>("VersionText");
             updateButton = Get<Button>("UpdateButton"); updateCheckButton = Get<Button>("UpdateCheckButton");
             updateButton.Click += async delegate { updateButton.IsEnabled = false; await Change("GUNCELLE"); };
@@ -261,7 +263,21 @@ namespace W5lf
                 : "Çalışmayan yöntemin yerine kendiliğinden başkasına geçer." + (v("yontem-simdi").Length > 0 ? " Şu an: " + v("yontem-simdi") : "");
             var taken = new[] { v("discord-cakisma") == "1" ? "Discord" : null, v("roblox-cakisma") == "1" ? "Roblox" : null }.Where(x => x != null).ToArray();
             conflictBox.Visibility = taken.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            conflictText.Text = string.Join(" ve ", taken) + " şu an EMYDPI ya da eski bir hosts kaydı tarafından yönlendiriliyor. W5LF DPI onlara dokunmuyor, eklediğin siteler çalışır.";
+            // Geçiş düğmesi yalnızca EMYDPI'ı durdurur; başka program açıkken işe yaramaz, hosts satırları geri gelir.
+            string holder = v("cakisma-sahibi");
+            bool other = holder.Length > 0 && holder != "EMYDPI";
+            migrateButton.Visibility = other ? Visibility.Collapsed : Visibility.Visible;
+            conflictText.Text = string.Join(" ve ", taken) + (other
+                ? " şu an başka bir programdan geçiyor: " + holder + ". W5LF DPI'ın devralması için önce o programı kapat ya da kaldır."
+                : " şu an EMYDPI ya da eski bir hosts kaydı tarafından yönlendiriliyor. W5LF DPI onlara dokunmuyor, eklediğin siteler çalışır.");
+
+            rivalsNow = v("rakip");
+            if (rivalsNow.Length == 0) rivalsSeen = ""; // kapanıp yeniden açılırsa yine uyar
+            rivalBox.Visibility = rivalsNow.Length > 0 && rivalsNow != rivalsSeen ? Visibility.Visible : Visibility.Collapsed;
+            rivalText.Text = "Aynı işi yapan başka program açık: " + rivalsNow + ". Siteler yavaşlar ya da açılmazsa onu kapat.";
+            if (rivalsNow.Length > 0 && rivalsNow != toldRivals && !window.IsVisible)
+                tray.ShowBalloonTip(5000, "W5LF DPI", "Aynı işi yapan başka program açık: " + rivalsNow + ". İkisi çakışabilir.", WinForms.ToolTipIcon.None);
+            toldRivals = rivalsNow;
 
             string next = v("yeni-surum"), state = v("guncelleme");
             bool working = state.EndsWith("…", StringComparison.Ordinal);

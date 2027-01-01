@@ -5,7 +5,7 @@ Uzak sunucu kullanmaz, trafiğin şifresini çözmez, sertifika kurmaz.
 
 ## Kullanım
 
-1. `dist\W5LF DPI.exe` dosyasını aç, **Kur**'a bas ve yönetici onayını ver.
+1. [W5LF-DPI.exe](https://github.com/zenxy177/W5LF-DPI/releases/latest/download/W5LF-DPI.exe) dosyasını indirip aç, **Kur**'a bas ve yönetici onayını ver.
 2. Site eklemek için adresi yaz, istersen **Denetle**, sonra **Ekle**.
 3. Discord güncelleme ekranında takılıyorsa **Discord güncelleme köprüsü**nü aç, Discord'u tamamen kapatıp yeniden başlat.
 4. Kaldırmak için paneldeki **Kaldır** düğmesini kullan.

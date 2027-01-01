@@ -1,0 +1,55 @@
+# Programı GitHub'ın sunucusunda derler. Yayınlanan W5LF-DPI.exe buradan çıkar; kaynağı SECURITY.md'deki komutla doğrulanabilir.
+# Yayıncının imza anahtarı burada yoktur ve hiçbir zaman eklenmez.
+name: Derle
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+jobs:
+  test:
+    name: Testler
+    runs-on: windows-2022
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Testleri çalıştır
+        shell: powershell
+        run: .\build.ps1 -Test
+
+  derle:
+    name: Derle ve kaynağını kanıtla
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: windows-2022
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Derle
+        shell: powershell
+        run: |
+          .\build.ps1
+          Copy-Item -LiteralPath 'dist\W5LF DPI.exe' -Destination 'dist\W5LF-DPI.exe'
+          (Get-FileHash 'dist\W5LF-DPI.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
+      - name: Kaynak kanıtı ekle
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/W5LF-DPI.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: W5LF-DPI
+          path: dist/W5LF-DPI.exe
+          if-no-files-found: error

@@ -16,6 +16,14 @@ Get-FileHash "$env:USERPROFILE\Downloads\W5LF-DPI.exe" -Algorithm SHA256
 Çıkan değer, [son sürümdeki](https://github.com/zenxy177/W5LF-DPI/releases/latest) `surum.txt` dosyasının üçüncü satırıyla aynı olmalıdır (büyük/küçük harf fark etmez).
 Farklıysa dosyayı açma, sil ve yeniden indir. Programı yalnızca bu depodan indir.
 
+**Hangi koddan derlendiğini gör:** 1.5.1 ve sonrasındaki dosyaları GitHub'ın sunucusu, bu depodaki koddan [herkese açık kayıtla](https://github.com/zenxy177/W5LF-DPI/actions/workflows/derle.yml) derler ve dosyaya bir kaynak kanıtı ekler. [GitHub CLI](https://cli.github.com) ile denetleyebilirsin:
+
+```powershell
+gh attestation verify "$env:USERPROFILE\Downloads\W5LF-DPI.exe" --repo zenxy177/W5LF-DPI
+```
+
+Bu kanıt, dosyanın bu depodaki koddan çıktığını gösterir. Kodun hatasız olduğu anlamına gelmez.
+
 ## Windows neden uyarabilir?
 
 - **"Bilinmeyen yayıncı" / SmartScreen:** Programın ücretli bir kod imzalama sertifikası yok. Windows bu yüzden yayıncıyı tanımaz.
@@ -71,7 +79,7 @@ Bağlandığın seçili sitelerin adları, saatleri ve hatalar. Günlük yalnız
 
 ## Güncellemeler nasıl korunuyor?
 
-Her sürüm yayıncının gizli anahtarıyla (ECDSA P-256) imzalanır. İmza, SHA-256 veya sürüm numarası tutmazsa dosya kurulmaz, eski sürüme de dönülmez. GitHub hesabı ele geçirilse bile gizli anahtar olmadan kurulu programlara sahte güncelleme gönderilemez. Yeni indirenler ise dosyayı yukarıdaki gibi kendileri denetlemelidir.
+Her sürüm yayıncının gizli anahtarıyla (ECDSA P-256) imzalanır. Bu anahtar GitHub'da bulunmaz, derlenen dosya kaynak kanıtı doğrulandıktan sonra yayıncının bilgisayarında imzalanır. İmza, SHA-256 veya sürüm numarası tutmazsa dosya kurulmaz, eski sürüme de dönülmez. GitHub hesabı ele geçirilse bile gizli anahtar olmadan kurulu programlara sahte güncelleme gönderilemez. Yeni indirenler ise dosyayı yukarıdaki gibi kendileri denetlemelidir.
 
 ## Açık bildirme
 

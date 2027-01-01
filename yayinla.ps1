@@ -1,12 +1,13 @@
-﻿# Yeni sürüm yayınlar: derler, test eder, imzalar ve GitHub'a yükler.
-#   1. src\Version.cs içindeki sürüm numarasını artır
+﻿# Yeni sürüm yayınlar: test eder, GitHub'ın bu commit'ten derlediği dosyayı indirir, kaynağını doğrular, imzalar ve yayınlar.
+#   1. src\Version.cs içindeki sürüm numarasını artır, DEGISIKLIKLER.md'ye yeni bölümü yaz
 #   2. Değişiklikleri commit'le ve gönder
 #   3. .\yayinla.ps1
 #
 # İmza anahtarı %USERPROFILE%\.w5lf-dpi\imza.key dosyasındadır ve bu Windows hesabına kilitlidir.
 #   .\yayinla.ps1 -AnahtarYedekle D:\yedek.txt   -> parolayla şifrelenmiş yedek alır
-#   .\yayinla.ps1 -Hazirla                       -> yalnızca imzalı dosyaları üretir, yüklemez
-param([switch]$Hazirla, [switch]$AnahtarOlustur, [string]$AnahtarYedekle, [string]$AnahtarYukle)
+#   .\yayinla.ps1 -Hazirla                       -> bu bilgisayarda derleyip imzalar, yüklemez
+#   .\yayinla.ps1 -VirusTotal 1.5.1               -> sonucu gördükten sonra sürüm sayfasına VirusTotal bağlantısını ekler
+param([switch]$Hazirla, [string]$VirusTotal, [switch]$AnahtarOlustur, [string]$AnahtarYedekle, [string]$AnahtarYukle)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Security
 $root = $PSScriptRoot
@@ -54,6 +55,48 @@ $source = [IO.File]::ReadAllText((Join-Path $root 'src\UpdateKey.cs'))
 $repo = [regex]::Match($source, 'Repo = "([^"]+)"').Groups[1].Value
 $public = [regex]::Match($source, 'Public = "([^"]+)"').Groups[1].Value
 
+if ($VirusTotal) {
+    $body = (gh release view "v$VirusTotal" --repo $repo --json body | ConvertFrom-Json).body
+    if ($LASTEXITCODE) { throw 'Sürüm bulunamadı.' }
+    if ($body -match 'virustotal\.com') { Write-Host 'Bağlantı zaten var.'; return }
+    $digest = [regex]::Match($body, 'SHA-256: `([0-9a-f]{64})`').Groups[1].Value
+    if (-not $digest) { throw 'Sürüm notunda SHA-256 yok.' }
+    $notesFile = Join-Path ([IO.Path]::GetTempPath()) "w5lf-notlar-$VirusTotal.md"
+    [IO.File]::WriteAllText($notesFile, "$($body.TrimEnd())`n`n[VirusTotal sonucu](https://www.virustotal.com/gui/file/$digest)`n")
+    gh release edit "v$VirusTotal" --repo $repo --notes-file $notesFile
+    if ($LASTEXITCODE) { throw 'Bağlantı eklenemedi.' }
+    Remove-Item -LiteralPath $notesFile
+    return
+}
+
+# GitHub'ın verilen commit'ten derlediği dosyayı indirir. Kaynak kanıtı tutmazsa durur.
+function Get-GitHubBuild([string]$commit) {
+    $limit = (Get-Date).AddMinutes(15); $run = $null
+    while ($true) {
+        $run = gh run list --repo $repo --workflow derle.yml --branch main --event push --commit $commit --limit 1 --json databaseId,status,conclusion | ConvertFrom-Json
+        if ($run -and $run.status -eq 'completed') { break }
+        if ((Get-Date) -gt $limit) { throw 'GitHub derlemesi 15 dakikada bitmedi.' }
+        Start-Sleep 10
+    }
+    if ($run.conclusion -ne 'success') { throw "GitHub derlemesi başarısız: https://github.com/$repo/actions/runs/$($run.databaseId)" }
+    $dir = Join-Path $root "dist\github\$($run.databaseId)"
+    if (Test-Path $dir) { Remove-Item -LiteralPath $dir -Recurse }
+    gh run download $run.databaseId --repo $repo --name W5LF-DPI --dir $dir
+    if ($LASTEXITCODE) { throw 'GitHub derlemesi indirilemedi.' }
+    $file = Join-Path $dir 'W5LF-DPI.exe'
+    gh attestation verify $file --repo $repo --signer-workflow "$repo/.github/workflows/derle.yml" --source-digest $commit --source-ref refs/heads/main --deny-self-hosted-runners | Out-Host
+    if ($LASTEXITCODE) { throw 'Dosyanın kaynak kanıtı doğrulanamadı.' }
+    $file
+}
+
+# DEGISIKLIKLER.md içindeki sürüm bölümü.
+function Get-Notes([string]$version) {
+    $text = [IO.File]::ReadAllText((Join-Path $root 'DEGISIKLIKLER.md')).Replace("`r`n", "`n")
+    $m = [regex]::Match($text, '(?ms)^## ' + [regex]::Escape($version) + '\n(.+?)(?=^## |\z)')
+    if (-not $m.Success) { throw "DEGISIKLIKLER.md içinde $version bölümü yok." }
+    $m.Groups[1].Value.Trim()
+}
+
 if (-not $Hazirla) {
     Push-Location $root
     try {
@@ -64,11 +107,17 @@ if (-not $Hazirla) {
 }
 
 & (Join-Path $root 'build.ps1') -Test
-& (Join-Path $root 'build.ps1')
-$exe = Join-Path $root 'dist\W5LF DPI.exe'
+if ($Hazirla) {
+    & (Join-Path $root 'build.ps1')
+    $exe = Join-Path $root 'dist\W5LF DPI.exe'
+} else {
+    $commit = git -C $root rev-parse HEAD
+    $exe = Get-GitHubBuild $commit
+}
 $v = [Reflection.AssemblyName]::GetAssemblyName($exe).Version
 $version = "$($v.Major).$($v.Minor).$($v.Build)"
 
+$notes = Get-Notes $version
 $out = Join-Path $root 'dist\yayin'
 New-Item -ItemType Directory -Force $out | Out-Null
 Copy-Item $exe (Join-Path $out 'W5LF-DPI.exe') -Force
@@ -81,8 +130,20 @@ $sig = (New-Object Security.Cryptography.ECDsaCng $key).SignData($info, [Securit
 Write-Host "İmzalandı: $version"
 if ($Hazirla) { return }
 
+$hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+$notesFile = Join-Path $out 'notlar.md'
+[IO.File]::WriteAllText($notesFile, @"
+$notes
+
+---
+
+SHA-256: ``$hash``
+
+Bu dosyayı GitHub, ``$($commit.Substring(0, 7))`` kodundan derledi. [Nasıl doğrulanır?](https://github.com/$repo/blob/main/SECURITY.md)
+"@)
+
 # Üç dosya da yüklenmeden sürüm görünmesin diye önce taslak oluşturulur.
-gh release create "v$version" --repo $repo --draft --title "W5LF DPI $version" --generate-notes (Join-Path $out 'W5LF-DPI.exe') (Join-Path $out 'surum.txt') (Join-Path $out 'surum.imza')
+gh release create "v$version" --repo $repo --draft --title "W5LF DPI $version" --target $commit --notes-file $notesFile (Join-Path $out 'W5LF-DPI.exe') (Join-Path $out 'surum.txt') (Join-Path $out 'surum.imza')
 if ($LASTEXITCODE) { throw 'Sürüm oluşturulamadı.' }
 gh release edit "v$version" --repo $repo --draft=false --latest
 if ($LASTEXITCODE) { throw 'Sürüm yayına alınamadı.' }

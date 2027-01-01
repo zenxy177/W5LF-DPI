@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace W5lf
 {
@@ -34,6 +36,60 @@ namespace W5lf
             System.Threading.Thread.Sleep(1000 * (at < 0 ? 50 : int.Parse(args[at + 1])));
             Console.WriteLine(Log.Tail(40));
             pipe.Stop(); c.Stop(); Directory.Delete(dir, true);
+        }
+
+        /// Hizmet açılırken durdurulursa arka plandaki başlatma kuralı geri getirmemeli.
+        static void Test_StopBeforeStart()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "w5lf-test-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                var rules = new FakeRules();
+                var c = new Controller(dir, rules);
+                c.Stop();
+                c.Start();
+                Ok(rules.Now == null, "durdurulan hizmet kural yazmamalı");
+                Ok(!c.Engine.Running, "durdurulan hizmet çalışmamalı");
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        static void Test_FileCheck()
+        {
+            var v = new Version(1, 2, 3);
+            string hash = new string('a', 64);
+            using (CngKey key = CngKey.Create(CngAlgorithm.ECDsaP256, null, new CngKeyCreationParameters { ExportPolicy = CngExportPolicies.AllowPlaintextExport }))
+            using (var e = new ECDsaCng(key))
+            {
+                byte[] pub = key.Export(CngKeyBlobFormat.EccPublicBlob);
+                byte[] info = Encoding.ASCII.GetBytes("W5LF DPI\n1.2.3\n" + hash + "\n");
+                byte[] sig = Encoding.ASCII.GetBytes(Convert.ToBase64String(e.SignData(info, HashAlgorithmName.SHA256)));
+                byte[] fake = Encoding.ASCII.GetBytes("W5LF DPI\n1.2.3\n" + new string('b', 64) + "\n");
+                Func<string, Version, byte[], bool> ok = (h, ver, text) => FileCheck.RunAsync(h, ver, pub, n => System.Threading.Tasks.Task.FromResult(n == Updater.InfoName ? text : sig)).Result.Ok;
+                Ok(ok(hash, v, info), "aynı dosya doğrulanmalı");
+                Ok(!ok(new string('b', 64), v, info), "değişmiş dosya reddedilmeli");
+                Ok(!ok(new string('b', 64), v, fake), "imzasız bilgi reddedilmeli");
+                Ok(!ok(hash, new Version(1, 2, 4), info), "başka sürümün imzası reddedilmeli");
+                Ok(!ok(hash, v, null), "yayınlanmamış sürüm reddedilmeli");
+            }
+        }
+
+        /// SECURITY.md'deki "başka programlara kod eklemez, tuşları okumaz" sözünü korur: yeni bir Windows çağrısı eklenirse burada görülür.
+        static void Test_WindowsCallsAreKnown()
+        {
+            var allowed = new HashSet<string> { "kernel32.dll", "bcrypt.dll", "iphlpapi.dll", "dnsapi.dll", "crypt32.dll" };
+            const System.Reflection.BindingFlags all = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
+            int seen = 0;
+            foreach (var m in typeof(Engine).Assembly.GetTypes().SelectMany(t => t.GetMethods(all)))
+            {
+                var d = (System.Runtime.InteropServices.DllImportAttribute)Attribute.GetCustomAttribute(m, typeof(System.Runtime.InteropServices.DllImportAttribute));
+                if (d == null) continue;
+                seen++;
+                Ok(allowed.Contains(d.Value.ToLowerInvariant()), "beklenmeyen Windows çağrısı: " + d.Value + " " + d.EntryPoint);
+                Ok(d.Value.ToLowerInvariant() != "kernel32.dll" || d.EntryPoint == "GetTickCount64", "beklenmeyen kernel32 çağrısı: " + d.EntryPoint);
+            }
+            Ok(seen > 0, "çağrılar bulunmalı");
         }
 
         static void Test_RivalNames()

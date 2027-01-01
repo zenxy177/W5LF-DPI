@@ -13,6 +13,14 @@ Uzak sunucu kullanmaz, trafiğin şifresini çözmez, sertifika kurmaz.
 
 IP adresi engellenen siteler, Discord ses trafiği ve oyunların kendi bağlantıları (UDP) kapsam dışıdır.
 
+## Güvenli mi?
+
+- **Kaynak kodu açık.** Site trafiğinin şifresini çözmez, sertifika veya sürücü kurmaz, kullanım bilgisi toplamaz.
+- **Dosyanı denetleyebilirsin.** Panelde **Güvenlik** > **Dosyayı doğrula**, ya da programı hiç açmadan SHA-256 karşılaştırması.
+- **Windows uyarabilir.** Ücretli yayıncı sertifikası olmadığı için "bilinmeyen yayıncı" uyarısı çıkabilir. Virüs korumanı kapatma, önce dosyayı doğrula.
+
+Neyi değiştirdiği, nereye bağlandığı ve neyi kaydettiği: [SECURITY.md](SECURITY.md)
+
 ## Yöntemler ve otomatik geçiş
 
 Bağlantının ilk mesajı 20 farklı yöntemle bölünebilir. **Otomatik** seçiliyken:

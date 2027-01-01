@@ -1,6 +1,6 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="W5LF DPI" Width="880" Height="610" MinWidth="740" MinHeight="520"
+        Title="W5LF DPI" Width="880" Height="610" MinWidth="790" MinHeight="520"
         WindowStartupLocation="CenterScreen" Background="#1B2440" Foreground="#E8ECF7"
         FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
   <Window.Resources>
@@ -296,6 +296,44 @@
             <TextBox x:Name="Output" Visibility="Collapsed" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                      BorderThickness="0" Padding="14,12" Margin="0,14,0,0" FontSize="13" AutomationProperties.Name="Sonuç"/>
           </DockPanel>
+        </TabItem>
+
+        <TabItem Header="Güvenlik">
+          <ScrollViewer Style="{StaticResource Page}">
+            <StackPanel Margin="0,0,14,0">
+              <Border Style="{StaticResource Row}" Padding="0,0,0,16">
+                <DockPanel>
+                  <Button x:Name="VerifyButton" DockPanel.Dock="Right" Content="Dosyayı doğrula" VerticalAlignment="Center" Margin="20,0,0,0"/>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Bu dosya gerçek mi?" FontSize="15"/>
+                    <TextBlock x:Name="VerifyNote" Style="{StaticResource Note}" Margin="0,2,0,0" AutomationProperties.LiveSetting="Polite"
+                      Text="Programı GitHub'daki imzalı sürümle karşılaştırır. Dosyan hiçbir yere gönderilmez."/>
+                  </StackPanel>
+                </DockPanel>
+              </Border>
+              <TextBox x:Name="HashBox" Visibility="Collapsed" IsReadOnly="True" TextWrapping="Wrap" FontSize="12" Margin="0,12,0,0" AutomationProperties.Name="Dosyanın SHA-256 değeri"/>
+              <Border Style="{StaticResource Row}" Padding="0,14"><StackPanel>
+                <TextBlock Text="Ne yapar?" FontSize="15"/>
+                <TextBlock Style="{StaticResource Note}" Margin="0,2,0,0" Text="Yalnızca listendeki sitelerin bağlantısını bu bilgisayarda böler. Site trafiğinin şifresini çözmez, sertifika kurmaz, başka programlara kod eklemez."/>
+              </StackPanel></Border>
+              <Border Style="{StaticResource Row}" Padding="0,14"><StackPanel>
+                <TextBlock Text="Neyi değiştirir?" FontSize="15"/>
+                <TextBlock Style="{StaticResource Note}" Margin="0,2,0,0" Text="Bir Windows hizmeti, bir DNS kuralı, Başlat menüsü kısayolu ve başlangıç kaydı ekler. Kaldır düğmesi hepsini siler."/>
+              </StackPanel></Border>
+              <Border Style="{StaticResource Row}" Padding="0,14"><StackPanel>
+                <TextBlock Text="Nereye bağlanır?" FontSize="15"/>
+                <TextBlock Style="{StaticResource Note}" Margin="0,2,0,0" Text="Seçtiğin sitelere, adreslerini bulmak için DNS hizmetlerine ve güncelleme için GitHub'a. Yapımcının bilgi toplayan bir sunucusu yoktur."/>
+              </StackPanel></Border>
+              <Border Style="{StaticResource Row}" Padding="0,14" BorderThickness="0"><StackPanel>
+                <TextBlock Text="Ne kaydeder?" FontSize="15"/>
+                <TextBlock Style="{StaticResource Note}" Margin="0,2,0,0" Text="Günlükte bağlandığın sitelerin adları yazar. Günlük yalnızca bu bilgisayarda durur."/>
+              </StackPanel></Border>
+              <WrapPanel Margin="0,4,0,8">
+                <Button x:Name="SourceButton" Content="Kaynak kodu" Margin="0,0,8,8"/>
+                <Button x:Name="SecurityButton" Content="Güvenlik belgesi" Margin="0,0,0,8"/>
+              </WrapPanel>
+            </StackPanel>
+          </ScrollViewer>
         </TabItem>
       </TabControl>
     </DockPanel>

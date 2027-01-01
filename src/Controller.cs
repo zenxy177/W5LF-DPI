@@ -49,6 +49,7 @@ namespace W5lf
         {
             lock (gate)
             {
+                if (stopped) return; // açılırken durdurulduysa yeniden başlatma
                 // Beklenmedik kapanmadan kalan kural, motor hazır olana kadar siteleri kilitlemesin.
                 Safe(rules.Remove);
                 long boot = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds - (long)(GetTickCount64() / 1000);

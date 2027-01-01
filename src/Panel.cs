@@ -35,6 +35,9 @@ namespace W5lf
         readonly CheckBox discord, roblox, autoStart, bridgeBox;
         readonly TextBlock stateText, stateHint, installNote, conflictText, rivalText, siteHint, siteNote, bridgeNote, errorText, updateText, versionText;
         readonly TextBox siteBox, output;
+        readonly TextBlock verifyNote;
+        readonly TextBox hashBox;
+        readonly Button verifyButton;
         readonly ComboBox method;
         readonly TextBlock methodNote;
         readonly StackPanel sites;
@@ -95,6 +98,10 @@ namespace W5lf
             siteBox.KeyDown += async (o, e) => { if (e.Key == Key.Enter && addButton.IsEnabled) await Add(siteBox.Text); };
             addButton.Click += async delegate { await Add(siteBox.Text); };
             checkButton.Click += async delegate { await Check(); };
+            verifyNote = Get<TextBlock>("VerifyNote"); hashBox = Get<TextBox>("HashBox"); verifyButton = Get<Button>("VerifyButton");
+            verifyButton.Click += async delegate { await Verify(); };
+            Get<Button>("SourceButton").Click += delegate { Open("https://github.com/" + UpdateKey.Repo); };
+            Get<Button>("SecurityButton").Click += delegate { Open("https://github.com/" + UpdateKey.Repo + "/blob/main/SECURITY.md"); };
             testButton.Click += async delegate { await Test(); };
             logButton.Click += async delegate { await ShowLog(); };
             installButton.Click += async delegate { await Install(); };
@@ -417,6 +424,29 @@ namespace W5lf
             catch (Exception) { output.Text = "Test tamamlanamadı, hizmete ulaşılamıyor."; }
             testButton.IsEnabled = true;
             busy--;
+        }
+
+        void Open(string url)
+        {
+            try { using (Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })) { } } // tarayıcı zaten açıksa null döner
+            catch (Win32Exception) { ShowError("Tarayıcı açılamadı. Adres: " + url); }
+        }
+
+        async Task Verify()
+        {
+            verifyButton.IsEnabled = false;
+            verifyNote.Text = "Doğrulanıyor…";
+            try
+            {
+                string hash = await Task.Run(() => FileCheck.Hash(Assembly.GetExecutingAssembly().Location));
+                hashBox.Text = "SHA-256: " + hash;
+                hashBox.Visibility = Visibility.Visible;
+                FileCheck.Result r = await FileCheck.RunAsync(hash, Updater.Current);
+                verifyNote.Text = r.Message;
+                verifyNote.Foreground = (Brush)window.FindResource(r.Ok ? "Snow" : "Amber");
+            }
+            catch (IOException e) { verifyNote.Text = "Dosya okunamadı: " + e.Message; }
+            finally { verifyButton.IsEnabled = true; }
         }
 
         async Task ShowLog()

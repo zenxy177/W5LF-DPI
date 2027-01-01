@@ -30,7 +30,10 @@ namespace W5lf
             }
             controller = new Controller(Installer.DataDir, new NrptRules());
             pipe = new PipeServer(PipeServer.DefaultName, owner, controller.Execute);
-            controller.Start();
+            Log.Write("Hizmet açıldı.");
+            // DNS hizmetine sc.exe ile haber verilir. Bilgisayar açılırken bu çağrı, Windows bu hizmetin açılmasını
+            // beklediği için dakikalarca sürebilir; bu yüzden OnStart bekletilmez.
+            new System.Threading.Thread(controller.Start) { IsBackground = true, Name = "baslangic" }.Start();
             pipe.Start();
             controller.WatchUpdates();
             Installer.DeleteOld();

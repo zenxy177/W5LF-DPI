@@ -1,0 +1,360 @@
+using System;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Security.Principal;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using WinForms = System.Windows.Forms;
+
+namespace W5lf
+{
+    /// <summary>Panel ve saat yanı simgesi. Bütün işi hizmet yapar, burası yalnızca komut gönderir.</summary>
+    public sealed class Panel
+    {
+        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        readonly string pipe;
+        readonly Window window;
+        readonly WinForms.NotifyIcon tray;
+        readonly DispatcherTimer timer;
+        readonly UIElement installView, mainView, conflictBox, updateBox, eyeOpen, iris, pupil, eyeShut;
+        readonly Button power, installButton, migrateButton, addButton, checkButton, testButton, logButton, uninstallButton, updateButton, updateCheckButton;
+        readonly CheckBox discord, roblox, autoStart, bridgeBox;
+        readonly TextBlock stateText, stateHint, installNote, conflictText, siteHint, siteNote, bridgeNote, updateText, versionText;
+        readonly TextBox siteBox, output;
+        readonly StackPanel sites;
+        bool enabled, showing, quitting, toldTray, polling;
+        int busy, misses;
+        bool? bridgeWas;
+        DateTime discordChecked;
+        string toldVersion = "";
+
+        T Get<T>(string name) where T : class { return (T)window.FindName(name); }
+
+        public Panel(string pipe)
+        {
+            this.pipe = pipe;
+            Assembly me = Assembly.GetExecutingAssembly();
+            using (Stream s = me.GetManifestResourceStream("Panel.xaml")) window = (Window)XamlReader.Load(s);
+            using (Stream s = me.GetManifestResourceStream("w5lf.ico")) window.Icon = BitmapFrame.Create(s, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+
+            installView = Get<UIElement>("InstallView"); mainView = Get<UIElement>("MainView"); conflictBox = Get<UIElement>("ConflictBox");
+            eyeOpen = Get<UIElement>("EyeOpen"); iris = Get<UIElement>("Iris"); pupil = Get<UIElement>("Pupil"); eyeShut = Get<UIElement>("EyeShut");
+            power = Get<Button>("Power"); installButton = Get<Button>("InstallButton"); migrateButton = Get<Button>("MigrateButton");
+            addButton = Get<Button>("AddButton"); checkButton = Get<Button>("CheckButton"); testButton = Get<Button>("TestButton");
+            logButton = Get<Button>("LogButton"); uninstallButton = Get<Button>("UninstallButton");
+            discord = Get<CheckBox>("Discord"); roblox = Get<CheckBox>("Roblox"); autoStart = Get<CheckBox>("AutoStart"); bridgeBox = Get<CheckBox>("BridgeBox"); bridgeNote = Get<TextBlock>("BridgeNote");
+            stateText = Get<TextBlock>("StateText"); stateHint = Get<TextBlock>("StateHint"); installNote = Get<TextBlock>("InstallNote");
+            conflictText = Get<TextBlock>("ConflictText"); siteHint = Get<TextBlock>("SiteHint"); siteNote = Get<TextBlock>("SiteNote");
+            siteBox = Get<TextBox>("SiteBox"); output = Get<TextBox>("Output"); sites = Get<StackPanel>("Sites");
+
+            power.Click += async delegate { await Change(enabled ? "KAPAT" : "AC"); };
+            updateBox = Get<UIElement>("UpdateBox"); updateText = Get<TextBlock>("UpdateText"); versionText = Get<TextBlock>("VersionText");
+            updateButton = Get<Button>("UpdateButton"); updateCheckButton = Get<Button>("UpdateCheckButton");
+            updateButton.Click += async delegate { updateButton.IsEnabled = false; await Change("GUNCELLE"); };
+            updateCheckButton.Click += async delegate { updateCheckButton.IsEnabled = false; await Change("GUNCELLEME-BAK"); updateCheckButton.IsEnabled = true; };
+            OnToggle(discord, async on => { await Change("DISCORD\t" + (on ? 1 : 0)); });
+            OnToggle(roblox, async on => { await Change("ROBLOX\t" + (on ? 1 : 0)); });
+            OnToggle(bridgeBox, async on =>
+            {
+                if (!on) await SetDiscord(false); // önce Discord'un ayarı, sonra köprü
+                await Change("KOPRU\t" + (on ? 1 : 0));
+            });
+            OnToggle(autoStart, async on => { if (await Change("OTOMATIK\t" + (on ? 1 : 0)) && pipe == PipeServer.DefaultName) SetRun(on); });
+            siteBox.TextChanged += delegate { siteHint.Visibility = siteBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; };
+            siteBox.KeyDown += async (o, e) => { if (e.Key == Key.Enter && addButton.IsEnabled) await Add(); };
+            addButton.Click += async delegate { await Add(); };
+            checkButton.Click += async delegate { await Check(); };
+            testButton.Click += async delegate { await Test(); };
+            logButton.Click += async delegate { await ShowLog(); };
+            installButton.Click += async delegate { await Install(); };
+            uninstallButton.Click += async delegate { await Uninstall(); };
+            migrateButton.Click += async delegate { await Migrate(); };
+
+            tray = new WinForms.NotifyIcon { Text = "W5LF DPI" };
+            using (Stream s = me.GetManifestResourceStream("w5lf.ico")) tray.Icon = new System.Drawing.Icon(s, WinForms.SystemInformation.SmallIconSize);
+            var menu = new WinForms.ContextMenuStrip();
+            menu.Items.Add("Paneli aç", null, delegate { ShowWindow(); });
+            menu.Items.Add("Aç / kapat", null, async delegate { await Change(enabled ? "KAPAT" : "AC"); });
+            menu.Items.Add("Simgeyi kapat", null, delegate { Quit(); });
+            tray.ContextMenuStrip = menu;
+            tray.DoubleClick += delegate { ShowWindow(); };
+            tray.Visible = true;
+
+            window.Closing += (o, e) =>
+            {
+                if (quitting) return;
+                if (mainView.Visibility != Visibility.Visible) { Quit(); return; }
+                e.Cancel = true;
+                window.Hide();
+                if (!toldTray) tray.ShowBalloonTip(4000, "W5LF DPI", "Saatin yanında duruyorum. Açmak için simgeye çift tıkla.", WinForms.ToolTipIcon.None);
+                toldTray = true;
+            };
+            timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+            timer.Tick += async delegate { if (busy == 0) await Refresh(); };
+            timer.Start();
+        }
+
+        public async void Start(bool hidden)
+        {
+            if (!hidden) ShowWindow();
+            await Refresh();
+        }
+
+        public void ShowWindow()
+        {
+            window.Show();
+            if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+            window.Activate();
+        }
+
+        // Click değil Checked/Unchecked: ekran okuyucular anahtarı Click oluşturmadan çevirir.
+        void OnToggle(CheckBox box, Func<bool, Task> act)
+        {
+            RoutedEventHandler h = async delegate { if (!showing) await act(box.IsChecked == true); };
+            box.Checked += h;
+            box.Unchecked += h;
+        }
+
+        /// <summary>Hizmet güncellendiyse paneli de kurulu yeni sürümle yeniden açar.</summary>
+        void Restart()
+        {
+            if (quitting || !File.Exists(Installer.ExePath)) return;
+            using (Process me = Process.GetCurrentProcess())
+                Process.Start(new ProcessStartInfo(Installer.ExePath, "--yeniden " + me.Id + " " + (window.IsVisible ? "--panel" : "--tray")) { UseShellExecute = false });
+            Quit();
+        }
+
+        void Quit()
+        {
+            quitting = true;
+            tray.Visible = false;
+            tray.Dispose();
+            Application.Current.Shutdown();
+        }
+
+        Task<string> Send(string cmd) { return Task.Run(() => PipeClient.Send(cmd, pipe)); }
+
+        async Task Refresh()
+        {
+            if (polling) return;
+            polling = true;
+            string error = null;
+            try { Show(await Send("DURUM")); misses = 0; }
+            catch (Exception e) { error = e.Message; }
+            polling = false;
+            if (error == null) return;
+            // Hizmet uzun süre yoksa Discord'u olmayan bir köprüye bakar bırakma.
+            if (++misses == 8) { bridgeWas = null; await SetDiscord(false); }
+            if (!Installer.Installed && pipe == PipeServer.DefaultName)
+            {
+                installView.Visibility = Visibility.Visible;
+                mainView.Visibility = Visibility.Collapsed;
+                return;
+            }
+            installView.Visibility = Visibility.Collapsed;
+            mainView.Visibility = Visibility.Visible;
+            SetEye(false);
+            stateText.Text = "Hizmete ulaşılamıyor";
+            stateHint.Text = "Birkaç saniye içinde düzelmezse bilgisayarı yeniden başlat.";
+        }
+
+        void SetEye(bool open)
+        {
+            eyeOpen.Visibility = iris.Visibility = pupil.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            eyeShut.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        void Show(string status)
+        {
+            string[][] rows = status.Split('\n').Select(l => l.Split('\t')).Where(r => r.Length > 1).ToArray();
+            Func<string, string> v = k => { var r = rows.FirstOrDefault(x => x[0] == k); return r == null ? "" : r[1]; };
+            installView.Visibility = Visibility.Collapsed;
+            mainView.Visibility = Visibility.Visible;
+            enabled = v("acik") == "1";
+            bool running = v("calisiyor") == "1";
+            SetEye(running);
+            stateText.Text = running ? "Çalışıyor" : enabled ? "Başlatılamadı" : "Kapalı";
+            stateHint.Text = running ? "Yalnızca seçtiğin siteler buradan geçer." : enabled ? v("hata") : "Açmak için göze tıkla.";
+            bool bridgeOn = v("kopru") == "1", bridgeUp = bridgeOn && v("kopru-calisiyor") == "1";
+            bridgeNote.Text = bridgeOn && !bridgeUp ? v("kopru-hata") : bridgeUp ? "Açık. Discord'u tamamen kapatıp yeniden aç." : "Discord güncelleme ekranında takılıyorsa aç.";
+            // Discord kapanırken ayar dosyasını kendi bildiğiyle yeniden yazabilir; arada bir yeniden bak.
+            if (bridgeWas != bridgeUp || (DateTime.UtcNow - discordChecked).TotalSeconds > 30) { bridgeWas = bridgeUp; Resolver.Forget(SetDiscord(bridgeUp)); }
+            tray.Text = "W5LF DPI: " + stateText.Text;
+            showing = true;
+            discord.IsChecked = v("discord") == "1";
+            roblox.IsChecked = v("roblox") == "1";
+            autoStart.IsChecked = v("otomatik") == "1";
+            bridgeBox.IsChecked = v("kopru") == "1";
+            showing = false;
+            var taken = new[] { v("discord-cakisma") == "1" ? "Discord" : null, v("roblox-cakisma") == "1" ? "Roblox" : null }.Where(x => x != null).ToArray();
+            conflictBox.Visibility = taken.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            conflictText.Text = string.Join(" ve ", taken) + " şu an EMYDPI ya da eski bir hosts kaydı tarafından yönlendiriliyor. W5LF DPI onlara dokunmuyor, eklediğin siteler çalışır.";
+
+            string next = v("yeni-surum"), state = v("guncelleme");
+            bool working = state.EndsWith("…", StringComparison.Ordinal);
+            updateBox.Visibility = next.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            updateText.Text = working || state.Length > 0 ? state : "Yeni sürüm hazır: " + next;
+            updateButton.IsEnabled = !working;
+            versionText.Text = "Sürüm " + v("surum") + (next.Length == 0 && state.Length > 0 ? " · " + state : "");
+            if (next.Length > 0 && next != toldVersion) { toldVersion = next; tray.ShowBalloonTip(5000, "W5LF DPI", "Yeni sürüm hazır: " + next + ". Güncellemek için paneli aç.", WinForms.ToolTipIcon.None); }
+            if (v("surum") != Updater.Current.ToString() && pipe == PipeServer.DefaultName) { Restart(); return; }
+
+            sites.Children.Clear();
+            foreach (string[] r in rows.Where(x => x[0] == "site")) sites.Children.Add(SiteRow(r[1], r.Length > 2 && r[2] == "1"));
+        }
+
+        UIElement SiteRow(string site, bool conflict)
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
+            var del = new Button { Content = "Sil", Padding = new Thickness(10, 4, 10, 4) };
+            System.Windows.Automation.AutomationProperties.SetName(del, site + " sitesini sil");
+            del.Click += async delegate { await Change("SIL\t" + site); };
+            DockPanel.SetDock(del, Dock.Right);
+            row.Children.Add(del);
+            string shown = site;
+            try { shown = new System.Globalization.IdnMapping().GetUnicode(site); } catch (ArgumentException) { }
+            row.Children.Add(new TextBlock
+            {
+                Text = shown + (conflict ? "  (başka program yönlendiriyor)" : ""),
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            return row;
+        }
+
+        async Task<bool> Change(string cmd)
+        {
+            busy++;
+            string error = null;
+            try { Show(await Send(cmd)); }
+            catch (InvalidOperationException e) { error = e.Message; }
+            catch (Exception) { error = "Hizmete ulaşılamıyor."; }
+            busy--;
+            if (error != null) { siteNote.Text = error; await Refresh(); }
+            return error == null;
+        }
+
+        async Task Add()
+        {
+            string site = siteBox.Text;
+            siteNote.Text = "";
+            if (!await Change("EKLE\t" + site.Replace("\t", " "))) return;
+            siteBox.Clear();
+            siteNote.Text = "Eklendi. Site açıksa sekmesini kapatıp yeniden aç.";
+        }
+
+        async Task Check()
+        {
+            busy++;
+            checkButton.IsEnabled = false;
+            siteNote.Text = "Denetleniyor…";
+            try { siteNote.Text = (await Send("DENETLE\t" + siteBox.Text.Replace("\t", " "))).Split('\t')[2]; }
+            catch (InvalidOperationException e) { siteNote.Text = e.Message; }
+            catch (Exception) { siteNote.Text = "Hizmete ulaşılamıyor."; }
+            checkButton.IsEnabled = true;
+            busy--;
+        }
+
+        async Task Test()
+        {
+            busy++;
+            testButton.IsEnabled = false;
+            output.Visibility = Visibility.Visible;
+            output.Text = "Test ediliyor…";
+            try
+            {
+                var b = new StringBuilder();
+                foreach (string line in (await Send("TEST")).Split('\n'))
+                {
+                    string[] p = line.Split('\t');
+                    if (p.Length < 5) continue;
+                    b.AppendLine(p[0] == "CanOpen" ? "✓ " + p[1] + "  ·  " + p[3] + "  ·  " + p[4] + " ms" : "✗ " + p[1] + "  ·  " + p[2]);
+                }
+                output.Text = b.Length == 0 ? "Seçili site yok." : b.ToString().TrimEnd();
+            }
+            catch (Exception) { output.Text = "Test tamamlanamadı, hizmete ulaşılamıyor."; }
+            testButton.IsEnabled = true;
+            busy--;
+        }
+
+        async Task ShowLog()
+        {
+            output.Visibility = Visibility.Visible;
+            try { output.Text = await Send("GUNLUK"); if (output.Text.Length == 0) output.Text = "Günlük boş."; }
+            catch (Exception) { output.Text = "Günlük okunamadı."; }
+            output.ScrollToEnd();
+        }
+
+        /// <summary>Kendini yönetici izniyle çalıştırır. İzin verilmezse false.</summary>
+        async Task<bool> Elevated(string args)
+        {
+            busy++;
+            bool ok = false;
+            try
+            {
+                var info = new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, args) { UseShellExecute = true, Verb = "runas" };
+                ok = await Task.Run(() => { using (Process p = Process.Start(info)) { p.WaitForExit(); return p.ExitCode == 0; } });
+            }
+            catch (Win32Exception) { }
+            busy--;
+            return ok;
+        }
+
+        async Task Install()
+        {
+            installButton.IsEnabled = false;
+            installNote.Text = "Kuruluyor…";
+            bool ok = await Elevated("--install " + WindowsIdentity.GetCurrent().User.Value);
+            installNote.Text = ok ? "" : "Kurulum tamamlanmadı.";
+            installButton.IsEnabled = true;
+            if (ok) SetRun(true);
+            await Refresh();
+        }
+
+        async Task Uninstall()
+        {
+            if (MessageBox.Show(window, "W5LF DPI kaldırılsın mı? Ayarların ve site listen de silinir.", "W5LF DPI", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            if (!await Elevated("--uninstall")) { await Refresh(); return; }
+            SetRun(false);
+            await SetDiscord(false);
+            MessageBox.Show(window, "W5LF DPI kaldırıldı.", "W5LF DPI");
+            Quit();
+        }
+
+        async Task Migrate()
+        {
+            string text = "Discord ve Roblox'u W5LF DPI devralsın mı?\n\n" +
+                "• EMYDPI durdurulur ve otomatik başlaması kapatılır.\n" +
+                "• EMYDPI'ın hosts satırları ve DNS kuralı kaldırılır, önce yedekleri alınır.\n" +
+                "• EMYDPI'ın dosyaları silinmez.\n\nDiscord ve Roblox bağlantısı kısa süre kesilebilir.";
+            if (MessageBox.Show(window, text, "W5LF DPI", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            migrateButton.IsEnabled = false;
+            if (await Elevated("--migrate")) await Change("YENILE");
+            migrateButton.IsEnabled = true;
+        }
+
+        Task SetDiscord(bool on)
+        {
+            discordChecked = DateTime.UtcNow;
+            if (pipe != PipeServer.DefaultName) return Task.FromResult(0); // deneme hizmeti gerçek Discord'a dokunmaz
+            return Task.Run(() => DiscordSettings.Set(on));
+        }
+
+        static void SetRun(bool on)
+        {
+            using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RunKey))
+                if (on) k.SetValue("W5LF DPI", "\"" + Installer.ExePath + "\" --tray"); else k.DeleteValue("W5LF DPI", false);
+        }
+    }
+}

@@ -1,0 +1,159 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace W5lf
+{
+    public static partial class Tests
+    {
+        static void Test_StrategiesKeepMessage()
+        {
+            foreach (string host in new[] { "t.co", "discord.com", "a-very-long-sub-domain.gateway.example.com.tr" })
+            {
+                ClientHello h = Hello(host);
+                foreach (Strategy s in Strategy.All)
+                {
+                    List<Chunk> chunks = s.Plan(h);
+                    byte[] raw = ClientHello.Join(chunks.Select(c => c.Data).ToArray());
+                    ClientHello again;
+                    Eq(ParseState.Ok, ClientHello.TryParse(raw, raw.Length, out again));
+                    Ok(again.Body.SequenceEqual(h.Body), s.Name + " mesajı bozdu");
+                    Eq(raw.Length, again.Consumed);
+                    Ok(chunks.All(c => c.Data.Length > 0), s.Name + " boş parça");
+                    if (s == Strategy.Direct) continue;
+                    foreach (Chunk c in chunks) Ok(Encoding.ASCII.GetString(c.Data).IndexOf(host, StringComparison.Ordinal) < 0, s.Name + " adı açıkta bıraktı: " + host);
+                }
+            }
+        }
+
+        static void Test_Redirect()
+        {
+            var d = new[] { "ornek.com" };
+            Eq("https://www.ornek.com/a?b", Engine.RedirectTarget("GET /a?b HTTP/1.1\r\nHost: www.ornek.com\r\n\r\n", d));
+            Eq(null, Engine.RedirectTarget("GET / HTTP/1.1\r\nHost: baska.com\r\n\r\n", d));
+            Eq(null, Engine.RedirectTarget("bozuk\r\n\r\n", d));
+        }
+
+        /// Uydurma sunucu: ClientHello'yu alır, 0x16 ile başlayan cevap verir, sonra gelen her şeyi yankılar.
+        static void FakeServer(Socket l)
+        {
+            Task.Run(() =>
+            {
+                while (true)
+                {
+                    Socket c;
+                    try { c = l.Accept(); } catch (Exception) { return; }
+                    Task.Run(() =>
+                    {
+                        try
+                        {
+                            byte[] b = new byte[65536];
+                            int n = 0;
+                            ClientHello h;
+                            while (ClientHello.TryParse(b, n, out h) == ParseState.NeedMore) { int k = c.Receive(b, n, b.Length - n, SocketFlags.None); if (k == 0) return; n += k; }
+                            if (h == null) { c.Close(); return; }
+                            byte[] hi = new byte[] { 0x16 }.Concat(Encoding.ASCII.GetBytes(h.Host)).ToArray();
+                            c.Send(hi);
+                            int from = h.Consumed;
+                            while (true)
+                            {
+                                if (n > from) c.Send(b, from, n - from, SocketFlags.None);
+                                from = 0;
+                                n = c.Receive(b);
+                                if (n == 0) { c.Shutdown(SocketShutdown.Send); return; }
+                            }
+                        }
+                        catch (SocketException) { }
+                    });
+                }
+            });
+        }
+
+        static byte[] ReadUntilEnd(Socket s)
+        {
+            var all = new List<byte>();
+            byte[] b = new byte[65536];
+            int n;
+            s.ReceiveTimeout = 15000;
+            try { while ((n = s.Receive(b)) > 0) all.AddRange(b.Take(n)); }
+            catch (SocketException e) { if (e.SocketErrorCode == SocketError.TimedOut) throw; }
+            return all.ToArray();
+        }
+
+        static void Test_EndToEnd()
+        {
+            var engine = new Engine(null);
+            engine.Domains = new[] { "ornek.com" };
+            IPAddress fake = IPAddress.Parse("127.87.99.1");
+            engine.Lookup = h => Task.FromResult(new[] { fake });
+            var servers = new List<Socket>();
+            foreach (int port in new[] { 443, 8443 })
+            {
+                var l = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+                l.Bind(new IPEndPoint(fake, port)); l.Listen(50);
+                servers.Add(l);
+                FakeServer(l);
+            }
+            engine.Start();
+            try
+            {
+                foreach (int port in new[] { 443, 8443 })
+                {
+                    IPAddress local = engine.LocalAddress("www.ornek.com");
+                    Ok(!local.Equals(engine.LocalAddress("ornek.com")), "her ad ayrı adres almalı");
+                    Eq(local, engine.LocalAddress("www.ornek.com"));
+                    var c = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+                    c.Connect(local, port);
+                    byte[] raw = ClientHello.Build("www.ornek.com");
+                    c.Send(raw, 0, 40, SocketFlags.None);
+                    System.Threading.Thread.Sleep(50);
+                    c.Send(raw, 40, raw.Length - 40, SocketFlags.None);
+                    byte[] big = new byte[3000000];
+                    new Random(1).NextBytes(big);
+                    Task.Run(() => { c.Send(big); c.Shutdown(SocketShutdown.Send); });
+                    byte[] got = ReadUntilEnd(c);
+                    Eq("www.ornek.com", Encoding.ASCII.GetString(got, 1, 13));
+                    Ok(got.Skip(14).SequenceEqual(big), "aktarılan veri bozuldu (" + got.Length + ")");
+                }
+                var bad = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+                bad.Connect(engine.LocalAddress("ornek.com"), 443);
+                bad.Send(ClientHello.Build("baska.com"));
+                Eq(0, ReadUntilEnd(bad).Length);
+
+                byte[] q = DnsMessage.BuildQuery("baska.com", 1, 9);
+                Eq(5, DnsMessage.Parse(engine.MakeReply(q, DnsMessage.Parse(q, q.Length)).Result, q.Length).Rcode);
+                q = DnsMessage.BuildQuery("ornek.com", DnsMessage.AAAA, 9);
+                Eq(0, DnsMessage.Parse(engine.MakeReply(q, DnsMessage.Parse(q, q.Length)).Result, q.Length).Rcode);
+            }
+            finally { engine.Stop(); foreach (Socket s in servers) s.Close(); }
+            engine.Start(); // durdurulup yeniden açılabilmeli
+            engine.Stop();
+        }
+
+        // Ağ gerektirir; tests.exe --canli ile çalışır.
+        static void Test_Live()
+        {
+            var engine = new Engine(null);
+            var checker = new Checker(engine);
+            string[] hosts = { "discord.com", "gateway.discord.gg", "updates.discord.com", "www.roblox.com", "wattpad.com", "example.com", "boyle-bir-site-yok-w5lf.com" };
+            var jobs = hosts.Select(h => Task.Run(async () =>
+            {
+                CheckResult r = await checker.CheckAsync(h, h == "example.com" || h == "wattpad.com");
+                string line = "       " + h + " -> " + r.Kind + " " + (r.Strategy == null ? "" : r.Strategy.Name) + " " + r.Ms + " ms | " + r.Message;
+                if (r.Kind != CheckKind.CanOpen) return line;
+                byte[] raw = ClientHello.Build(h); ClientHello hello; ClientHello.TryParse(raw, raw.Length, out hello);
+                IPAddress ip = (await engine.Resolver.ResolveAsync(h)).Addresses[0];
+                var tries = Strategy.All.Select(async s =>
+                {
+                    try { (await Dialer.TryAsync(s, ip, 443, hello, 4000)).Socket.Close(); return s.Name + "+"; } catch (Exception) { return s.Name + "-"; }
+                });
+                return line + "\n         " + string.Join(" ", await Task.WhenAll(tries));
+            })).ToArray();
+            foreach (var j in jobs) Console.WriteLine(j.Result);
+        }
+    }
+}

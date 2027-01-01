@@ -1,0 +1,33 @@
+# W5LF DPI
+
+Discord, Roblox ve kendi eklediğin siteler için yerel bağlantı aracı (Windows 10/11).
+Uzak sunucu kullanmaz, trafiğin şifresini çözmez, sertifika kurmaz.
+
+## Kullanım
+
+1. `dist\W5LF DPI.exe` dosyasını aç, **Kur**'a bas ve yönetici onayını ver.
+2. Site eklemek için adresi yaz, istersen **Denetle**, sonra **Ekle**.
+3. Discord güncelleme ekranında takılıyorsa **Discord güncelleme köprüsü**nü aç, Discord'u tamamen kapatıp yeniden başlat.
+4. Kaldırmak için paneldeki **Kaldır** düğmesini kullan.
+
+IP adresi engellenen siteler, Discord ses trafiği ve oyunların kendi bağlantıları (UDP) kapsam dışıdır.
+
+## Güncelleme
+
+Program günde iki kez bu deponun son sürümüne bakar. Yeni sürüm varsa panelde **Güncelle** düğmesi çıkar.
+Her sürüm yayıncının anahtarıyla imzalıdır; imzası, SHA-256 değeri veya sürüm numarası tutmayan dosya kurulmaz.
+Yeni sürüm açılamazsa eskisine dönülür. Bu denetim dışında GitHub'a bir bilgi gönderilmez.
+
+Yeni sürüm yayınlamak için `src\Version.cs` içindeki numarayı artır, commit'leyip gönder ve `yayinla.ps1` betiğini çalıştır.
+
+## Derleme
+
+Ek kurulum gerekmez, Windows'un içindeki C# derleyicisi kullanılır.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build.ps1         # dist\W5LF DPI.exe
+powershell -ExecutionPolicy Bypass -File build.ps1 -Test   # testler
+dist\tests.exe --canli                                     # yöntemleri kendi hattında dener
+```
+
+Tasarım: [docs/superpowers/specs](docs/superpowers/specs/2027-01-01-w5lf-dpi-design.md)

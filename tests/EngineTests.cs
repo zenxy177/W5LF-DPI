@@ -24,10 +24,105 @@ namespace W5lf
                     Ok(again.Body.SequenceEqual(h.Body), s.Name + " mesajı bozdu");
                     Eq(raw.Length, again.Consumed);
                     Ok(chunks.All(c => c.Data.Length > 0), s.Name + " boş parça");
-                    if (s == Strategy.Direct) continue;
+                    // "-bas" ve "ters-acil" adı bölmez, sırayı/acil veriyi kullanır.
+                    if (s == Strategy.Direct || s.Name.EndsWith("-bas") || s.Name == "ters-acil") continue;
                     foreach (Chunk c in chunks) Ok(Encoding.ASCII.GetString(c.Data).IndexOf(host, StringComparison.Ordinal) < 0, s.Name + " adı açıkta bıraktı: " + host);
                 }
             }
+        }
+
+        /// Uydurma DPI: ada göre engeller. Akışı birleştirir ama TLS kayıtlarını birleştirmez; adı görünce bağlantıyı koparır.
+        static Socket FakeDpi(IPAddress at, bool cutAfterHello)
+        {
+            var l = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            l.Bind(new IPEndPoint(at, 443)); l.Listen(100);
+            Task.Run(() =>
+            {
+                while (true)
+                {
+                    Socket c;
+                    try { c = l.Accept(); } catch (Exception) { return; }
+                    Task.Run(() =>
+                    {
+                        try
+                        {
+                            byte[] b = new byte[65536];
+                            int n = 0;
+                            ClientHello h;
+                            while (ClientHello.TryParse(b, n, out h) == ParseState.NeedMore) { int k = c.Receive(b, n, b.Length - n, SocketFlags.None); if (k == 0) return; n += k; }
+                            bool seen = Encoding.ASCII.GetString(b, 0, n).Contains("ornek.com");
+                            bool oneRecord = h != null && h.Consumed == h.Body.Length + 5;
+                            if (!seen && !(cutAfterHello && !oneRecord)) c.Send(new byte[] { 0x16, 3, 3 });
+                            else if (cutAfterHello && !seen) { c.Send(new byte[] { 0x16 }); System.Threading.Thread.Sleep(50); }
+                            if (seen || cutAfterHello) { c.LingerState = new LingerOption(true, 0); c.Close(); return; }
+                            c.Receive(b);
+                            c.Close();
+                        }
+                        catch (SocketException) { }
+                    });
+                }
+            });
+            return l;
+        }
+
+        static void Test_SwitchesWhenNameBlocked()
+        {
+            IPAddress at = IPAddress.Parse("127.87.99.2");
+            Socket l = FakeDpi(at, false);
+            try
+            {
+                ClientHello h = Hello("ornek.com");
+                Func<string, bool> works = name => { try { Dialer.TryAsync(Strategy.Find(name), at, 443, h, 2000).Result.Socket.Close(); return true; } catch (AggregateException) { return false; } };
+                Ok(!works("dogrudan") && !works("parca"), "adı gören DPI kesmeli");
+                foreach (string s in new[] { "kayit", "kayit-parca", "kayit2", "coklu-kayit", "hepsi", "ters-kayit", "acil-kayit" }) Ok(works(s), s + " ada göre engeli aşmalı");
+
+                var d = new Dialer(null);
+                d.Remember("ornek.com", "ornek.com", Strategy.Find("parca")); // dün çalışıyordu, bugün engellendi
+                Dialed won = d.DialAsync("ornek.com", "ornek.com", new[] { at }, 443, h).Result;
+                won.Socket.Close();
+                Ok(won.Strategy.Name != "parca" && d.Preferred("ornek.com", "ornek.com") == won.Strategy, "yeni yöntem hatırlanmalı");
+
+                d.Fixed = Strategy.Find("parca");
+                try { d.DialAsync("ornek.com", "ornek.com", new[] { at }, 443, h).Result.Socket.Close(); throw new Exception("elle seçilen yöntem değişmemeli"); }
+                catch (AggregateException) { }
+                d.Fixed = null;
+                Eq(won.Strategy, d.Preferred("ornek.com", "ornek.com"));
+            }
+            finally { l.Close(); }
+        }
+
+        static void Test_SwitchesWhenCutAfterHello()
+        {
+            IPAddress at = IPAddress.Parse("127.87.99.3");
+            Socket l = FakeDpi(at, true);
+            var engine = new Engine(null);
+            engine.Domains = new[] { "ornek.com" };
+            engine.Lookup = x => Task.FromResult(new[] { at });
+            engine.Start();
+            try
+            {
+                Strategy first = engine.Dialer.Preferred("ornek.com", "ornek.com");
+                for (int i = 0; i < 2; i++)
+                {
+                    Eq(first, engine.Dialer.Preferred("ornek.com", "ornek.com"));
+                    var c = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+                    c.Connect(engine.LocalAddress("ornek.com"), 443);
+                    c.Send(ClientHello.Build("ornek.com"));
+                    ReadUntilEnd(c);
+                    System.Threading.Thread.Sleep(200);
+                }
+                Ok(engine.Dialer.Preferred("ornek.com", "ornek.com") != first, "iki kesilmeden sonra yöntem değişmeli");
+                engine.Dialer.NetworkChanged();
+                Eq(first, engine.Dialer.Preferred("ornek.com", "ornek.com"));
+            }
+            finally { engine.Stop(); l.Close(); }
+        }
+
+        static void Test_StuckEverywhereStartsOver()
+        {
+            var d = new Dialer(null);
+            foreach (Strategy s in Strategy.All) { d.Stuck("a.com", s); d.Stuck("a.com", s); }
+            Eq(Strategy.All[0], d.Preferred("a.com", "a.com"));
         }
 
         static void Test_Redirect()

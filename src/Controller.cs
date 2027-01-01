@@ -23,6 +23,7 @@ namespace W5lf
         readonly Bridge bridge;
         readonly Updater updater;
         Timer updateTimer;
+        readonly Timer tuneTimer;
         string bridgeError = "";
         HashSet<string> conflicts = new HashSet<string>();
         string error = "";
@@ -38,6 +39,8 @@ namespace W5lf
             checker = new Checker(Engine);
             bridge = new Bridge(Engine);
             updater = new Updater(dataDir);
+            Engine.Dialer.Fixed = Strategy.Find(config.Method);
+            tuneTimer = new Timer(x => Tune(), null, Timeout.Infinite, Timeout.Infinite);
         }
 
         public void Start()
@@ -55,6 +58,8 @@ namespace W5lf
                 }
                 Apply();
             }
+            System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += OnNetworkChanged;
+            TuneSoon(5000);
             // Sonradan kapanan/açılan başka DPI programlarını ve geçici hataları yakalar.
             // Hata varsa (ör. güncellemede eski süreç portu henüz bırakmadıysa) çabuk yeniden dener.
             timer = new Timer(x =>
@@ -76,6 +81,31 @@ namespace W5lf
             updateTimer = new Timer(x => Resolver.Forget(updater.CheckAsync()), null, TimeSpan.FromSeconds(45), TimeSpan.FromHours(12));
         }
 
+        void OnNetworkChanged(object sender, EventArgs e)
+        {
+            lock (gate)
+            {
+                if (stopped) return;
+                Engine.Dialer.NetworkChanged();
+                TuneSoon(4000); // olay art arda gelir, sonuncusundan sonra bir kez çalışır
+            }
+        }
+
+        void TuneSoon(int ms) { if (!stopped) tuneTimer.Change(ms, Timeout.Infinite); }
+
+        void Tune()
+        {
+            string[] active;
+            lock (gate)
+            {
+                if (stopped || !Engine.Running || Engine.Dialer.Fixed != null) return;
+                active = Engine.Domains;
+            }
+            var hosts = new[] { "discord.com", "gateway.discord.gg", "cdn.discordapp.com", "www.roblox.com" }.Where(h => Domains.Match(h, active) != null)
+                .Concat(active.Where(config.Sites.ToArray().Contains).Take(20));
+            Resolver.Forget(Engine.TuneAsync(hosts.ToArray()));
+        }
+
         async System.Threading.Tasks.Task Update()
         {
             string f = await updater.DownloadAsync().ConfigureAwait(false);
@@ -88,6 +118,8 @@ namespace W5lf
             {
                 if (stopped) return;
                 stopped = true;
+                System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged -= OnNetworkChanged;
+                tuneTimer.Dispose();
                 if (updateTimer != null) updateTimer.Dispose();
                 if (timer != null) timer.Dispose();
                 Safe(rules.Remove);
@@ -190,6 +222,8 @@ namespace W5lf
                 add("kopru-calisiyor", bridge.Running ? "1" : "0");
                 add("kopru-hata", bridgeError);
                 add("hata", error);
+                add("yontem", config.Method);
+                add("yontem-simdi", Engine.Dialer.Current);
                 add("surum", Updater.Current.ToString());
                 Updater.Release next = updater.Available;
                 add("yeni-surum", next == null ? "" : next.Version.ToString());
@@ -210,11 +244,14 @@ namespace W5lf
                 {
                     case "DURUM": return Status();
                     case "YENILE": lock (gate) { Apply(); return Status(); }
-                    case "AC": return Change(() => config.Enabled = true);
+                    case "AC": return Change(() => { config.Enabled = true; TuneSoon(3000); });
                     case "KAPAT": return Change(() => config.Enabled = false);
                     case "DISCORD": return Change(() => config.Discord = arg == "1");
                     case "ROBLOX": return Change(() => config.Roblox = arg == "1");
                     case "OTOMATIK": return Change(() => config.AutoStart = arg == "1");
+                    case "YONTEM":
+                        if (arg != "" && Strategy.Find(arg) == null) throw new FormatException("Böyle bir yöntem yok.");
+                        return Change(() => { config.Method = arg; Engine.Dialer.Fixed = Strategy.Find(arg); TuneSoon(1000); });
                     case "KOPRU": return Change(() => config.Bridge = arg == "1");
                     case "EKLE": return Change(() => Add(Domains.Normalize(arg)));
                     case "SIL": return Change(() => config.Sites.Remove(arg));

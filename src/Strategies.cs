@@ -32,6 +32,17 @@ namespace W5lf
             new Strategy("ters-kayit", h => First(Segments(RecordsAt(h, Mid(h)), 5 + Mid(h)), true, false)),
             new Strategy("acil", h => First(Segments(RecordsAt(h), 5 + Mid(h)), false, true)),
             new Strategy("acil-kayit", h => First(Segments(RecordsAt(h, Mid(h)), 5 + Mid(h)), false, true)),
+            new Strategy("kayit2", h => Segments(RecordsAt(h, 1, Mid(h)), 6, 11 + Mid(h) - 1)),
+            new Strategy("parca-ters", h => Mark(Segments(RecordsAt(h), 1, 5 + Mid(h)), 1, true, false)),
+            new Strategy("ters-sni", h => First(Segments(RecordsAt(h), 5 + Near(h, 1)), true, false)),
+            new Strategy("ters-bas", h => First(Segments(RecordsAt(h), 1), true, false)),
+            new Strategy("acil-sni", h => First(Segments(RecordsAt(h), 5 + Near(h, 1)), false, true)),
+            new Strategy("acil-bas", h => First(Segments(RecordsAt(h), 1), false, true)),
+            new Strategy("acil-ters", h => Mark(First(Segments(RecordsAt(h), 5 + Near(h, 1), 5 + Near(h, 3)), false, true), 1, true, false)),
+            new Strategy("ters-acil", h => First(Segments(RecordsAt(h), 1), true, true)),
+            new Strategy("ters-acil-sni", h => First(Segments(RecordsAt(h), 5 + Near(h, 1)), true, true)),
+            new Strategy("cok-parca", h => Segments(RecordsAt(h), new[] { 1 }.Concat(Steps(h, 3).Select(i => i + 5)).ToArray())),
+            new Strategy("hepsi", h => EveryRecord(RecordsAt(h, Steps(h, 3)))),
             new Strategy("dogrudan", h => Segments(RecordsAt(h)))
         };
 
@@ -42,6 +53,9 @@ namespace W5lf
 
         // Adın ortası: "discord.com" -> "disco|rd.com"
         static int Mid(ClientHello h) { return h.SniOffset + Math.Max(1, h.SniLength / 2); }
+
+        // Adın başından n bayt sonrası; ad kısaysa içinde kalır.
+        static int Near(ClientHello h, int n) { return h.SniOffset + Math.Max(1, Math.Min(n, h.SniLength - 1)); }
 
         static int[] Steps(ClientHello h, int step)
         {
@@ -82,10 +96,20 @@ namespace W5lf
             return list;
         }
 
-        static List<Chunk> First(List<Chunk> list, bool ttl1, bool oob)
+        /// <summary>Her TLS kaydını ayrı parça yapar.</summary>
+        static List<Chunk> EveryRecord(byte[] raw)
         {
-            list[0].Ttl1 = ttl1;
-            list[0].Oob = oob;
+            var cuts = new List<int>();
+            for (int at = 5 + ((raw[3] << 8) | raw[4]); at < raw.Length; at += 5 + ((raw[at + 3] << 8) | raw[at + 4])) cuts.Add(at);
+            return Segments(raw, cuts.ToArray());
+        }
+
+        static List<Chunk> First(List<Chunk> list, bool ttl1, bool oob) { return Mark(list, 0, ttl1, oob); }
+
+        static List<Chunk> Mark(List<Chunk> list, int i, bool ttl1, bool oob)
+        {
+            list[i].Ttl1 = ttl1;
+            list[i].Oob = oob;
             return list;
         }
 
@@ -96,19 +120,17 @@ namespace W5lf
             for (int i = 0; i < chunks.Count; i++)
             {
                 Chunk c = chunks[i];
+                byte[] data = c.Oob ? ClientHello.Join(c.Data, new byte[] { (byte)'w' }) : c.Data;
+                SocketFlags flags = c.Oob ? SocketFlags.OutOfBand : SocketFlags.None;
                 if (c.Ttl1)
                 {
                     short ttl = s.Ttl;
                     s.Ttl = 1;
-                    s.Send(c.Data);
+                    s.Send(data, flags);
                     await Task.Delay(20).ConfigureAwait(false);
                     s.Ttl = ttl;
                 }
-                else if (c.Oob)
-                {
-                    s.Send(ClientHello.Join(c.Data, new byte[] { (byte)'w' }), SocketFlags.OutOfBand);
-                }
-                else s.Send(c.Data);
+                else s.Send(data, flags);
                 if (i + 1 < chunks.Count) await Task.Delay(5).ConfigureAwait(false);
             }
         }

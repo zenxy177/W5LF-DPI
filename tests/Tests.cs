@@ -15,6 +15,8 @@ namespace W5lf
         public static int Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
+            Engine.Block = 54; // kurulu programın adresleriyle çakışma
+            Bridge.Port = 44397;
             System.Threading.Thread.CurrentThread.CurrentCulture = new System.Globalization.CultureInfo("tr-TR");
             if (args.Contains("--anahtar-yenileme")) { KeyUpdate(int.Parse(args[1])); return 0; }
             if (args.Contains("--deneme-hizmeti")) { FakeService(args); return 0; }

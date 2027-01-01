@@ -11,6 +11,7 @@ namespace W5lf
     {
         public const int MaxSites = 200;
         public bool Enabled = true, Discord = true, Roblox = true, AutoStart = true, Bridge;
+        public string Method = ""; // boş: otomatik
         public long BootTime; // son açılışın zamanı, yeni açılışı ayırt etmek için
         public List<string> Sites = new List<string>();
 
@@ -29,6 +30,7 @@ namespace W5lf
                     case "roblox": c.Roblox = v != "0"; break;
                     case "otomatik": c.AutoStart = v != "0"; break;
                     case "kopru": c.Bridge = v == "1"; break;
+                    case "yontem": c.Method = Strategy.Find(v) != null ? v : ""; break;
                     case "acilis": long.TryParse(v, out c.BootTime); break;
                     case "site":
                         try
@@ -47,7 +49,7 @@ namespace W5lf
         {
             var b = new StringBuilder();
             b.AppendLine("acik=" + (Enabled ? 1 : 0)).AppendLine("discord=" + (Discord ? 1 : 0)).AppendLine("roblox=" + (Roblox ? 1 : 0));
-            b.AppendLine("otomatik=" + (AutoStart ? 1 : 0)).AppendLine("kopru=" + (Bridge ? 1 : 0)).AppendLine("acilis=" + BootTime);
+            b.AppendLine("otomatik=" + (AutoStart ? 1 : 0)).AppendLine("kopru=" + (Bridge ? 1 : 0)).AppendLine("yontem=" + Method).AppendLine("acilis=" + BootTime);
             foreach (string s in Sites) b.AppendLine("site=" + s);
             return b.ToString();
         }

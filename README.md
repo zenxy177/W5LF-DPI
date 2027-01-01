@@ -12,6 +12,16 @@ Uzak sunucu kullanmaz, trafiğin şifresini çözmez, sertifika kurmaz.
 
 IP adresi engellenen siteler, Discord ses trafiği ve oyunların kendi bağlantıları (UDP) kapsam dışıdır.
 
+## Yöntemler ve otomatik geçiş
+
+Bağlantının ilk mesajı 20 farklı yöntemle bölünebilir. **Otomatik** seçiliyken:
+
+- Yöntem bağlanamazsa diğerleri denenir, çalışan o site için hatırlanır.
+- Bağlantı kurulup iki kez yarıda kesilirse o yöntem o adres için 10 dakika atlanır.
+- Ağ değişince ve program açılınca kayıtlı yöntemler arka planda yeniden sınanır.
+
+Paneldeki **Yöntem** kutusundan tek bir yöntem de seçebilirsin; o zaman başkasına geçilmez.
+
 ## Güncelleme
 
 Program günde iki kez bu deponun son sürümüne bakar. Yeni sürüm varsa panelde **Güncelle** düğmesi çıkar.

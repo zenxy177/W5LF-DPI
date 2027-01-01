@@ -65,8 +65,8 @@ namespace W5lf
             string root = W5lf.Domains.Match(host, engine.Domains) ?? host;
             Strategy pref = engine.Dialer.Preferred(host, root);
             DateTime began = DateTime.UtcNow;
-            Dialed d = await Dialer.RaceAsync(new[] { pref }.Concat(Strategy.All.Where(s => s != pref)), ip, 443, hello).ConfigureAwait(false);
-            if (d == null) return Make(CheckKind.Blocked, "Denenen yöntemlerin hiçbiri bu sitede işe yaramadı.");
+            Dialed d = await Dialer.RaceAsync(engine.Dialer.Fixed != null ? new[] { pref } : new[] { pref }.Concat(Strategy.All.Where(s => s != pref)), ip, 443, hello).ConfigureAwait(false);
+            if (d == null) return Make(CheckKind.Blocked, engine.Dialer.Fixed != null ? "Seçtiğin yöntem bu sitede işe yaramadı. Yöntemi Otomatik yap." : "Denenen yöntemlerin hiçbiri bu sitede işe yaramadı.");
             int ms = (int)(DateTime.UtcNow - began).TotalMilliseconds;
             d.Socket.Close();
 

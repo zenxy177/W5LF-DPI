@@ -16,8 +16,8 @@ namespace W5lf
     /// </summary>
     public sealed class Bridge
     {
-        public const int Port = 44387;
-        public static readonly string Url = "http://127.0.0.1:" + Port + "/";
+        public static int Port = 44387;
+        public static string Url { get { return "http://127.0.0.1:" + Port + "/"; } }
         const string UpdateHost = "updates.discord.com", PackageSuffix = "dl2.discordapp.net";
         const int MaxManifest = 16 * 1024 * 1024;
         static readonly string[] RequestHeaders = { "user-agent", "accept", "range", "if-range" };

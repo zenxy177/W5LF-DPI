@@ -117,6 +117,11 @@
         <Border Style="{StaticResource CardBox}">
           <StackPanel>
             <CheckBox x:Name="AutoStart" Content="Bilgisayar açılınca başlasın"/>
+            <DockPanel Margin="0,14,0,0">
+              <ComboBox x:Name="Method" DockPanel.Dock="Right" Width="190" Foreground="#10161C" AutomationProperties.Name="Bölme yöntemi"/>
+              <TextBlock Text="Yöntem" VerticalAlignment="Center"/>
+            </DockPanel>
+            <TextBlock x:Name="MethodNote" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource Muted}" Margin="0,4,0,0"/>
             <WrapPanel Margin="0,14,0,-8">
               <Button x:Name="TestButton" Content="Bağlantı testi" Margin="0,0,8,8"/>
               <Button x:Name="LogButton" Content="Günlük" Margin="0,0,8,8"/>

@@ -32,6 +32,8 @@ namespace W5lf
         readonly CheckBox discord, roblox, autoStart, bridgeBox;
         readonly TextBlock stateText, stateHint, installNote, conflictText, siteHint, siteNote, bridgeNote, updateText, versionText;
         readonly TextBox siteBox, output;
+        readonly ComboBox method;
+        readonly TextBlock methodNote;
         readonly StackPanel sites;
         bool enabled, showing, quitting, toldTray, polling;
         int busy, misses;
@@ -63,6 +65,10 @@ namespace W5lf
             updateButton = Get<Button>("UpdateButton"); updateCheckButton = Get<Button>("UpdateCheckButton");
             updateButton.Click += async delegate { updateButton.IsEnabled = false; await Change("GUNCELLE"); };
             updateCheckButton.Click += async delegate { updateCheckButton.IsEnabled = false; await Change("GUNCELLEME-BAK"); updateCheckButton.IsEnabled = true; };
+            method = Get<ComboBox>("Method"); methodNote = Get<TextBlock>("MethodNote");
+            method.Items.Add("Otomatik (önerilen)");
+            foreach (Strategy s in Strategy.All) if (s != Strategy.Direct) method.Items.Add(s.Name);
+            method.SelectionChanged += async delegate { if (!showing) await Change("YONTEM\t" + (method.SelectedIndex <= 0 ? "" : (string)method.SelectedItem)); };
             OnToggle(discord, async on => { await Change("DISCORD\t" + (on ? 1 : 0)); });
             OnToggle(roblox, async on => { await Change("ROBLOX\t" + (on ? 1 : 0)); });
             OnToggle(bridgeBox, async on =>
@@ -196,7 +202,10 @@ namespace W5lf
             roblox.IsChecked = v("roblox") == "1";
             autoStart.IsChecked = v("otomatik") == "1";
             bridgeBox.IsChecked = v("kopru") == "1";
+            if (!method.IsDropDownOpen) method.SelectedItem = v("yontem").Length > 0 ? v("yontem") : method.Items[0];
             showing = false;
+            methodNote.Text = v("yontem").Length > 0 ? "Yalnızca bu yöntem kullanılır. Bir site açılmazsa Otomatik yap."
+                : "Çalışmayan yöntemin yerine kendiliğinden başkasına geçer." + (v("yontem-simdi").Length > 0 ? " Şu an: " + v("yontem-simdi") : "");
             var taken = new[] { v("discord-cakisma") == "1" ? "Discord" : null, v("roblox-cakisma") == "1" ? "Roblox" : null }.Where(x => x != null).ToArray();
             conflictBox.Visibility = taken.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             conflictText.Text = string.Join(" ve ", taken) + " şu an EMYDPI ya da eski bir hosts kaydı tarafından yönlendiriliyor. W5LF DPI onlara dokunmuyor, eklediğin siteler çalışır.";

@@ -12,7 +12,9 @@ namespace W5lf
     /// <summary>Yerel DNS ve yerel aracı. Yalnızca Domains listesindeki adlara hizmet eder.</summary>
     public sealed class Engine
     {
-        public static readonly IPAddress DnsAddress = IPAddress.Parse("127.87.53.53");
+        /// <summary>Yerel adreslerin üçüncü bölümü. Testler, kurulu programla çakışmamak için değiştirir.</summary>
+        public static byte Block = 53;
+        public static IPAddress DnsAddress { get { return new IPAddress(new byte[] { 127, 87, Block, 53 }); } }
         // Discord'un ses sunucuları 443 dışındaki Cloudflare portlarını da kullanır.
         public static readonly int[] ExtraPorts = { 2053, 2083, 2087, 2096, 8443 };
         const int PoolFirst = 60, PoolSize = 190;
@@ -82,7 +84,7 @@ namespace W5lf
             }
         }
 
-        static IPAddress SlotAddress(int slot) { return new IPAddress(new byte[] { 127, 87, 53, (byte)(PoolFirst + slot) }); }
+        static IPAddress SlotAddress(int slot) { return new IPAddress(new byte[] { 127, 87, Block, (byte)(PoolFirst + slot) }); }
 
         /// <summary>Ada yerel adres ayırır. Yeniden başlatınca çoğunlukla aynı adres çıksın diye yeri addan hesaplanır.</summary>
         public IPAddress LocalAddress(string host)
@@ -129,6 +131,30 @@ namespace W5lf
                 Resolver.Forget(AcceptLoop(s, port));
             }
             listeners[slot] = list;
+        }
+
+        /// <summary>Kayıtlı yöntemleri arka planda sınar; çalışmayanın yerine yenisini bulur.</summary>
+        public async Task TuneAsync(IEnumerable<string> hosts)
+        {
+            await Task.WhenAll(hosts.Select(async host =>
+            {
+                string root = W5lf.Domains.Match(host, domains);
+                if (root == null) return;
+                try
+                {
+                    IPAddress[] ips = await Lookup(host).ConfigureAwait(false);
+                    if (ips.Length == 0) return;
+                    byte[] raw = ClientHello.Build(host);
+                    ClientHello hello;
+                    ClientHello.TryParse(raw, raw.Length, out hello);
+                    Strategy before = Dialer.Preferred(host, root);
+                    Dialed d = await Dialer.DialAsync(host, root, ips, 443, hello).ConfigureAwait(false);
+                    d.Socket.Close();
+                    if (before != d.Strategy) Log.Write(root + ": " + before.Name + " çalışmıyor, " + d.Strategy.Name + " yöntemine geçildi.");
+                }
+                catch (IOException) { } // ağ henüz hazır değilse ilk bağlantıda öğrenilir
+                catch (SocketException) { }
+            })).ConfigureAwait(false);
         }
 
         // ---- DNS ----
@@ -235,8 +261,15 @@ namespace W5lf
                     await cs.WriteAsync(d.FirstBytes, 0, d.FirstBytes.Length).ConfigureAwait(false);
                     client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
                     server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
-                    Task up = Pump(cs, ss, client, server), down = Pump(ss, cs, server, client);
-                    await Task.WhenAll(up, down).ConfigureAwait(false);
+                    // Uygulama ilk mesajdan sonra hiçbir şey göndermediyse el sıkışma bitmemiştir: ya hat
+                    // sunucunun cevabını kesti ya da uygulama bekleyip vazgeçti. İkisi de yöntemin işe yaramadığını gösterir.
+                    var upState = new PumpState { Bytes = len - hello.Consumed };
+                    var downState = new PumpState();
+                    DateTime linked = DateTime.UtcNow;
+                    await Task.WhenAll(Pump(cs, ss, client, server, upState), Pump(ss, cs, server, client, downState)).ConfigureAwait(false);
+                    if (upState.Bytes > 0) Dialer.Good(host, d.Strategy);
+                    else if (running && (downState.Reset || (DateTime.UtcNow - linked).TotalSeconds >= 5) && Dialer.Stuck(host, d.Strategy))
+                        Log.Write(host + ": " + d.Strategy.Name + " ile bağlantı yarıda kesiliyor, başka yönteme geçiliyor.");
                 }
             }
             catch (UnreachableException e) { Log.Write(host + ": " + e.Message + " (ağ veya IP engeli)"); }
@@ -251,18 +284,25 @@ namespace W5lf
             }
         }
 
-        static async Task Pump(NetworkStream from, NetworkStream to, Socket fromSocket, Socket toSocket)
+        sealed class PumpState { public long Bytes; public bool Reset; }
+
+        static async Task Pump(NetworkStream from, NetworkStream to, Socket fromSocket, Socket toSocket, PumpState state)
         {
             try
             {
                 byte[] buf = new byte[32768];
                 int n;
                 while ((n = await from.ReadAsync(buf, 0, buf.Length).ConfigureAwait(false)) > 0)
+                {
+                    state.Bytes += n;
                     await to.WriteAsync(buf, 0, n).ConfigureAwait(false);
+                }
                 toSocket.Shutdown(SocketShutdown.Send);
             }
-            catch (Exception)
+            catch (Exception e)
             {
+                var inner = e.InnerException as SocketException;
+                state.Reset = inner != null && inner.SocketErrorCode == SocketError.ConnectionReset;
                 fromSocket.Close(); // bir yön koptuysa diğerini bekletme
                 toSocket.Close();
             }

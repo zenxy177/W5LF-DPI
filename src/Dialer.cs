@@ -26,7 +26,12 @@ namespace W5lf
     {
         readonly ConcurrentDictionary<string, string> byHost = new ConcurrentDictionary<string, string>();
         readonly ConcurrentDictionary<string, string> byRoot = new ConcurrentDictionary<string, string>();
+        // Bağlanıp el sıkışmayı bitiremeyen yöntemler: "ad yöntem" -> (kaç kez, ne zamana kadar atlanacak)
+        readonly ConcurrentDictionary<string, KeyValuePair<int, DateTime>> bad = new ConcurrentDictionary<string, KeyValuePair<int, DateTime>>();
         readonly string file;
+
+        /// <summary>Kullanıcının elle seçtiği yöntem; null ise otomatik.</summary>
+        public volatile Strategy Fixed;
         readonly object gate = new object();
 
         public Dialer(string dataDir)
@@ -47,15 +52,66 @@ namespace W5lf
 
         public Strategy Preferred(string host, string root)
         {
+            if (Fixed != null) return Fixed;
             string name;
-            if (byHost.TryGetValue(host, out name) || byRoot.TryGetValue(root, out name)) return Strategy.Find(name);
+            if ((byHost.TryGetValue(host, out name) || byRoot.TryGetValue(root, out name)) && !Skipped(host, name)) return Strategy.Find(name);
             // Yeni site: aynı hatta başka sitede en çok işe yarayanla başla.
             var top = byRoot.Values.Where(v => v != Strategy.Direct.Name).GroupBy(v => v).OrderByDescending(g => g.Count()).FirstOrDefault();
-            return top == null ? Strategy.All[0] : Strategy.Find(top.Key);
+            if (top != null && !Skipped(host, top.Key)) return Strategy.Find(top.Key);
+            return Strategy.All.FirstOrDefault(s => !Skipped(host, s.Name)) ?? Strategy.All[0];
+        }
+
+        bool Skipped(string host, string name)
+        {
+            KeyValuePair<int, DateTime> v;
+            return bad.TryGetValue(host + " " + name, out v) && v.Key >= 2 && v.Value > DateTime.UtcNow;
+        }
+
+        /// <summary>
+        /// Sunucu cevap verdi ama uygulama el sıkışmayı bitiremedi. İkinci kezde bu yöntem o ad için 10 dakika atlanır.
+        /// Yöntem bu yüzden değişecekse true.
+        /// </summary>
+        public bool Stuck(string host, Strategy s)
+        {
+            if (Fixed != null) return false;
+            if (bad.Count > 2000) bad.Clear();
+            DateTime until = DateTime.UtcNow.AddMinutes(10);
+            var now = bad.AddOrUpdate(host + " " + s.Name, new KeyValuePair<int, DateTime>(1, until),
+                (k, v) => new KeyValuePair<int, DateTime>(v.Value > DateTime.UtcNow ? v.Key + 1 : 1, until));
+            if (now.Key != 2) return false;
+            // Hepsi elendiyse sorun yöntemde değildir; baştan başla.
+            if (Strategy.All.All(x => Skipped(host, x.Name))) foreach (Strategy x in Strategy.All) { KeyValuePair<int, DateTime> v; bad.TryRemove(host + " " + x.Name, out v); }
+            return true;
+        }
+
+        /// <summary>El sıkışma tamamlandı; önceki kuşkuyu sil.</summary>
+        public void Good(string host, Strategy s)
+        {
+            KeyValuePair<int, DateTime> v;
+            if (!bad.IsEmpty) bad.TryRemove(host + " " + s.Name, out v);
+        }
+
+        /// <summary>Ağ değişti: ada özel bilgiler geçersiz. Kayıtlı yöntemler yeniden sınanana kadar ilk aday kalır.</summary>
+        public void NetworkChanged()
+        {
+            byHost.Clear();
+            bad.Clear();
+        }
+
+        /// <summary>En çok kullanılan yöntem, panelde göstermek için.</summary>
+        public string Current
+        {
+            get
+            {
+                if (Fixed != null) return Fixed.Name;
+                var top = byRoot.Values.GroupBy(v => v).OrderByDescending(g => g.Count()).FirstOrDefault();
+                return top == null ? "" : top.Key;
+            }
         }
 
         public void Remember(string host, string root, Strategy s)
         {
+            if (Fixed != null) return; // elle seçim öğrenilenleri bozmasın
             if (byHost.Count > 2000) byHost.Clear();
             byHost[host] = s.Name;
             string old;
@@ -74,6 +130,7 @@ namespace W5lf
         {
             byHost.Clear();
             byRoot.Clear();
+            bad.Clear();
         }
 
         public static async Task<Socket> ConnectAsync(IPAddress ip, int port, int timeoutMs)
@@ -128,7 +185,7 @@ namespace W5lf
                 if (waiting.Count > 0)
                 {
                     running.Add(TryAsync(waiting.Dequeue(), ip, port, h, 5000));
-                    delay = Task.Delay(200);
+                    delay = Task.Delay(120);
                 }
                 while (running.Count > 0)
                 {
@@ -171,7 +228,8 @@ namespace W5lf
                 break;
             }
             if (reachable == null) throw new UnreachableException("Sunucuya ulaşılamadı.");
-            Dialed won = await RaceAsync(Strategy.All.Where(s => s != pref), reachable, port, h).ConfigureAwait(false);
+            if (Fixed != null) throw new IOException("Seçilen yöntem (" + pref.Name + ") işe yaramadı.");
+            Dialed won = await RaceAsync(Strategy.All.Where(s => s != pref).OrderBy(s => Skipped(host, s.Name) ? 1 : 0), reachable, port, h).ConfigureAwait(false);
             if (won == null) throw new IOException("Hiçbir yöntem işe yaramadı.");
             Remember(host, root, won.Strategy);
             return won;

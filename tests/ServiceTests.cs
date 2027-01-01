@@ -70,7 +70,7 @@ namespace W5lf
 
         static void Test_Config()
         {
-            var c = new Config { Enabled = false, Roblox = false, AutoStart = false, BootTime = 5 };
+            var c = new Config { Enabled = false, Roblox = false, AutoStart = false, BootTime = 5, Method = "ters-sni" };
             c.Sites.Add("ornek.com");
             Config d = Config.Parse(c.ToString());
             Eq(c.ToString(), d.ToString());
@@ -109,6 +109,10 @@ namespace W5lf
                 Ok(rules.Now.Contains("ornek.net") && !rules.Now.Contains("alt.ornek.net"), "kapsayan ad eskisinin yerini almalı");
                 Throws<InvalidOperationException>(() => send("EKLE\tcdn.discord.com"), "zaten kapsanıyor");
                 Throws<InvalidOperationException>(() => send("EKLE\tcom.tr"), "uzantı");
+                Ok(send("YONTEM\tacil-ters").Contains("yontem\tacil-ters") && c.Engine.Dialer.Fixed.Name == "acil-ters", "elle yöntem");
+                Throws<InvalidOperationException>(() => send("YONTEM\tyok"), "olmayan yöntem");
+                send("YONTEM\t");
+                Ok(c.Engine.Dialer.Fixed == null, "otomatiğe dönmeli");
                 Throws<InvalidOperationException>(() => send("SACMA"), "bilinmeyen komut");
                 rules.Taken.Clear();
                 send("YENILE");
